@@ -85,8 +85,10 @@ try {
                 do {
                     $line = $serial.ReadLine().Trim()
                     if ([DateTime]::UtcNow -gt $deadline) { throw "No test result from $Port" }
-                } until ($line -match '^CHECK id=([0-9A-F]{2})$')
+                } until ($line -match '^CHECK id=([0-9A-F]{4}) page_us=([0-9A-F]{4})$')
                 $id = [Convert]::ToInt32($Matches[1], 16)
+                $pageUs = [Convert]::ToInt32($Matches[2], 16)
+                Write-Output "Slowest menu copy took $pageUs microseconds."
                 if ($id -ne 0) { throw "HourglASM check $id failed. See tests/scenarios.s." }
                 Write-Output "Checks passed on $Port. Press RST to boot from flash."
             } finally {

@@ -145,6 +145,10 @@ _start:
     sub     a2, a2, a3
     s32i    a2, a1, 8
     call0   present
+    /* Exclude the LCD scan wait from CPU0 work, like the render fence. */
+    l32i    a3, a1, 8
+    add     a3, a3, a2
+    s32i    a3, a1, 8
     l32i    a4, a1, 0
     /* Use raw motion for waking even while the simulation is frozen. */
     movi    a5, 0
@@ -223,15 +227,22 @@ _start:
     average LOAD1, AVG1
     j       .Lloop
 
-/* External memory holds simulation state only. DMA always reads SRAM. */
+/* Only CPU0 publishes pages, after render_wait. Return time waiting
+ * for the scan in CPU cycles. DMA always reads internal SRAM. */
 .global present
 .balign 4
 present:
     movi    a3, state
     movi    a2, 0
     l32i    a4, a3, SCREEN
-    bnez    a4, 1f
-    l32i    a4, a3, HIRES
+    beqi    a4, 4, 1f
+    beqz    a4, 2f
+    l32i    a4, a3, UI_READY
+    bnez    a4, 3f
+    ret
+3:  s32i    a2, a3, UI_READY
+    j       lcd_page
+2:  l32i    a4, a3, HIRES
     beqz    a4, 1f
     movi    a3, psram_status
     l32i    a2, a3, 0

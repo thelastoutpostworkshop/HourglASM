@@ -481,6 +481,85 @@ run_checks:
     expect MODE, 1, 155
     expect RESTART, 1, 156
     expect HIRES, 0, 157
+
+    /* UI rendering must not touch live pixels until present. Check the
+     * same property on navigation, with the IMU still changing at rest. */
+    call0   .Lfingerprint
+    mov     a14, a2
+    call0   render_submit
+    call0   render_wait
+    expect UI_READY, 1, 256
+    call0   .Lfingerprint
+    beq     a2, a14, 1f
+    movi    a2, 257
+    j       .Lreturn
+1:  call0   present
+    expect UI_READY, 0, 258
+    call0   .Lfingerprint
+    mov     a14, a2
+    put FRAME, 500
+    put AX, 900
+    call0   render_submit
+    call0   render_wait
+    expect UI_READY, 0, 259
+
+    /* Visit every cursor position twice, including the wrap. No
+     * text or highlight is allowed to leak into the previous frame. */
+    movi    a13, 24
+.Lpages:
+    event 2
+    call0   render_submit
+    call0   render_wait
+    expect UI_READY, 1, 260
+    call0   .Lfingerprint
+    beq     a2, a14, 1f
+    movi    a2, 261
+    j       .Lreturn
+1:  call0   present
+    call0   .Lfingerprint
+    bne     a2, a14, 1f
+    movi    a2, 262
+    j       .Lreturn
+1:  mov     a14, a2
+    addi    a13, a13, -1
+    bnez    a13, .Lpages
+
+    /* The packed staging page and the displayed full-width text must
+     * agree for all 16,400 cells. A banner must restore the same page. */
+    put GESTURE, 1
+    present_frame
+    call0   .Lfingerprint
+    bne     a2, a14, 1f
+    movi    a2, 263
+    j       .Lreturn
+1:  put GESTURE, 0
+    present_frame
+    call0   .Lfingerprint
+    beq     a2, a14, 1f
+    movi    a2, 264
+    j       .Lreturn
+1:  movi    a3, menu_pixels
+    movi    a4, pixels
+    movi    a5, pixels + CELLS * 8
+    movi    a2, 265
+1:  l16ui   a6, a3, 0
+    slli    a7, a6, 16
+    or      a6, a6, a7
+    l32i    a7, a4, 0
+    bne     a6, a7, .Lreturn
+    l32i    a7, a4, 4
+    bne     a6, a7, .Lreturn
+    addi    a3, a3, 2
+    addi    a4, a4, 8
+    bltu    a4, a5, 1b
+
+    /* Visiting the same row with a changed value must repaint it. */
+    put MATERIAL, 1
+    call0   render_submit
+    call0   render_wait
+    expect UI_READY, 1, 266
+    call0   present
+    put MATERIAL, 0
     present_frame
     movi    a13, 8
 .Lnext_menu:
@@ -521,12 +600,26 @@ run_checks:
     event 2
     event 1
     expect SCREEN, 2, 215
+    put FRAME, -3
     present_frame
+    put FRAME, 2
+    call0   render_submit
+    call0   render_wait
+    expect UI_READY, 0, 267
+    put FRAME, 3
+    call0   render_submit
+    call0   render_wait
+    expect UI_READY, 1, 268
+    call0   present
     event 1
     event 2
     event 1
     expect SCREEN, 3, 216
     present_frame
+    put FRAME, 900
+    call0   render_submit
+    call0   render_wait
+    expect UI_READY, 0, 269
     event 1
     event 2
     event 1                       /* Exit applies one pending restart. */
@@ -663,6 +756,20 @@ run_checks:
     call0   fine_step
     present_frame
     expect TOTAL, FINE_GRAINS, 254
+    /* With PSRAM disabled every byte of the fine lattice is in plane 2.
+     * Visiting Settings must leave those particles in place. */
+    put SCREEN, 1
+    present_frame
+    put SCREEN, 0
+    present_frame
+    expect TOTAL, FINE_GRAINS, 270
+    require_word page_timeouts, 0, 271
+    movi    a3, page_ticks
+    l32i    a3, a3, 0
+    movi    a2, 272
+    beqz    a3, .Lreturn
+    movi    a4, 10*TICKS_MS
+    bgeu    a3, a4, .Lreturn
     put MODE, 0
     call0   new_run
     movi    a3, psram_status

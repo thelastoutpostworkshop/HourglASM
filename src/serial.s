@@ -7,7 +7,7 @@
 .Lhealth: .ascii "HG f=0000 n=0000 t=0000 i=00 d=00 v=00 c=00 r=0000\r\n\0"
 .Lui: .ascii "UI p=00 s=0000 b=0000 h=00 z=00 e=00 k=0000 g=0000 a=00\r\n\0"
 .ifdef CHECK
-.Ltest: .ascii "CHECK id=00\r\n\0"
+.Ltest: .ascii "CHECK id=0000 page_us=0000\r\n\0"
 .endif
 
 .section .bss
@@ -27,6 +27,10 @@ report_check:
     mov     a4, a2
     movi    a2, .Lfields
     s32i    a4, a2, 0
+    movi    a4, page_ticks
+    l32i    a4, a4, 0
+    srli    a4, a4, 4
+    s32i    a4, a2, 4
     movi    a3, .Ltest
     j       .Lemit
 .endif

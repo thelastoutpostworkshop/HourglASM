@@ -31,6 +31,7 @@
     .equ OUT_CONF1,     0x64
     .equ OUT_INT_CLR,   0x74
     .equ OUT_LINK,      0x80
+    .equ OUT_DSCR,      0x90
     .equ OUT_PERI_SEL,  0xa8
     .equ DMA_MISC_CONF, 0x3c8
     .equ BURST,         (1 << 5) | (1 << 4)
@@ -273,4 +274,77 @@ lcd_planes:
     addi    a5, a5, -1
     bnez    a5, 1b
     memw
+    movi    a2, 0
+    ret
+
+/* Copy a completed 80 x 205 page to the live plane in raster order.
+ * Start with 5..10 physical lines left in the old frame. DMA has already
+ * consumed the top rows and hasn't prefetched the next frame yet. The
+ * 80 lines of vertical blanking provide another 1.93 ms of headroom.
+ * Keep polling bounded even if DMA stops. No interrupt flags are cleared.
+ * Call from CPU0 only. ticks preserves a4..a11. */
+.ifdef CHECK
+.section .bss
+.balign 4
+.global page_timeouts, page_ticks
+page_timeouts: .space 4
+page_ticks:    .space 4
+.section .text
+.endif
+.global lcd_page
+.balign 4
+lcd_page:
+    mov     a11, a0
+    rsr.ccount a10
+    call0   ticks
+    mov     a4, a2
+    movi    a5, GDMA
+    movi    a6, lcd_descriptors + (HEIGHT - 10) * DESC_SIZE
+    movi    a7, 6 * DESC_SIZE
+    movi    a8, 24 * TICKS_MS
+.Lscan:
+    l32i    a9, a5, OUT_DSCR
+    sub     a9, a9, a6
+    bltu    a9, a7, .Lpublish
+    call0   ticks
+    sub     a2, a2, a4
+    bltu    a2, a8, .Lscan
+.ifdef CHECK
+    movi    a4, page_timeouts
+    l32i    a5, a4, 0
+    addi    a5, a5, 1
+    s32i    a5, a4, 0
+.endif
+.Lpublish:
+    rsr.ccount a2
+    sub     a10, a2, a10
+.ifdef CHECK
+    call0   ticks
+    mov     a9, a2
+.endif
+    movi    a4, menu_pixels
+    movi    a5, pixels
+    movi    a6, menu_pixels + CELLS * 2
+.Lexpand:
+    .irp k,0,1,2,3,4,5,6,7
+        l16ui   a7, a4, \k * 2
+        slli    a8, a7, 16
+        or      a7, a7, a8
+        s32i    a7, a5, \k * 8
+        s32i    a7, a5, \k * 8 + 4
+    .endr
+    addi    a4, a4, 16
+    addi    a5, a5, 64
+    bltu    a4, a6, .Lexpand
+    memw
+.ifdef CHECK
+    call0   ticks
+    sub     a2, a2, a9
+    movi    a4, page_ticks
+    l32i    a5, a4, 0
+    maxu    a2, a2, a5
+    s32i    a2, a4, 0
+.endif
+    mov     a2, a10
+    mov     a0, a11
     ret

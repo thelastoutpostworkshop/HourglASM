@@ -13,7 +13,13 @@ pixels: .space CELLS * 8
 pixels2:
 cells:  .space CELLS * 2            /* outline, then lighting */
 speeds: .space FINE_SIZE
-        .space CELLS * 8 - CELLS * 2 - FINE_SIZE
+/* On menu pages DMA uses pixels only. The tail of pixels2 fits a
+ * complete 80x205 RGB565 page without touching either particle grid. */
+.global menu_pixels
+menu_pixels: .space CELLS * 2
+.if CELLS * 2 + FINE_SIZE + CELLS * 2 != CELLS * 8
+    .error "Working memory must fit exactly in the second RGB plane"
+.endif
 .balign 4
 .Llit:     .space 1024
 .Lphase:   .space 4
@@ -285,10 +291,14 @@ draw:
     movi    a4, pixels
     s32i    a4, a2, CANVAS
     l32i    a3, a2, SCREEN
+    addi    a4, a3, -1
+    bgeui   a4, 3, 1f
+    j       ui_draw
+1:  movi    a4, 0
+    s32i    a4, a2, UI_KEY
+    s32i    a4, a2, UI_READY
     beqz    a3, 1f
-    bnei    a3, 4, 2f
     j       saver_draw
-2:  j       ui_draw
 1:  l32i    a3, a2, HIRES
     beqz    a3, 2f
     movi    a4, psram_status

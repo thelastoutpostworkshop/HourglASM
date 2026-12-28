@@ -76,7 +76,10 @@
 .equ GRID,        252          /* Active fine grid */
 .equ BACKDROP,    256          /* Coarse outline + lighting bands */
 .equ CANVAS,      260          /* Drawing target before fine composition */
-.equ STATE_SIZE,  264
+.equ UI_KEY,      264          /* Last complete page, 0 outside the UI */
+.equ UI_FRAME,    268          /* Diagnostics refresh reference */
+.equ UI_READY,    272          /* Complete page awaiting scanout */
+.equ STATE_SIZE,  276
 .equ FINE_WIDTH,  COLS * 2
 .equ FINE_SIZE,   CELLS * 4
 .equ EXT_GRID,    0x3c800000

@@ -114,6 +114,47 @@
 .balign 4
 ui_draw:
     begin_ui
+    /* Compare only visible inputs. The key is lossless for the menu
+     * ranges. Screen IDs 1..3 reserve zero for glass or a saver. */
+    l32i    a13, a12, SCREEN
+    .macro include_field field, shift
+        l32i    a2, a12, \field
+        slli    a2, a2, \shift
+        or      a13, a13, a2
+    .endm
+    include_field GESTURE, 2
+    include_field PALETTE, 4
+    l32i    a3, a12, SCREEN
+    bnei    a3, 1, 1f
+    include_field CURSOR, 7
+    include_field MODE, 11
+    include_field MATERIAL, 12
+    include_field PRESET, 15
+    include_field BRIGHT, 18
+    include_field AUTO_DIM, 22
+    include_field SAVER_ID, 23
+    include_field TIMEOUT, 26
+1:  l32i    a2, a12, UI_KEY
+    beqz    a2, .Lenter
+    bne     a2, a13, .Lpaint
+    bnei    a3, 2, .Lcached
+    /* Sample live diagnostics every six frames. Gestures and page
+     * changes are always immediate, including across a frame wrap. */
+    l32i    a2, a12, FRAME
+    l32i    a4, a12, UI_FRAME
+    sub     a2, a2, a4
+    bgeui   a2, 6, .Lpaint
+.Lcached:
+    end_ui
+.Lenter:
+    /* Stop scanning the second plane before borrowing its last rows.
+     * The current simulation is frozen until the user leaves the UI. */
+    movi    a2, 0
+    call0   lcd_planes
+.Lpaint:
+    s32i    a13, a1, 28
+    movi    a2, menu_pixels
+    s32i    a2, a12, CANVAS
     rect 0,0,80,205,BG
     rect 0,0,80,20,SURFACE
     rect 0,19,80,1,LINE
@@ -354,6 +395,12 @@ ui_draw:
     label .Lreturn,CENTER,188,CYAN
 .Lpage_done:
     call0   gesture_draw
+    l32i    a2, a1, 28
+    s32i    a2, a12, UI_KEY
+    l32i    a2, a12, FRAME
+    s32i    a2, a12, UI_FRAME
+    movi    a2, 1
+    s32i    a2, a12, UI_READY
     end_ui
 
 .global free_hud
@@ -534,6 +581,22 @@ gesture_draw:
     mull    a3, a3, a7
     add     a2, a2, a3
     l32i    a3, a12, CANVAS
+    movi    a7, menu_pixels
+    bne     a3, a7, .Lwide_box
+    /* A page only needs one RGB565 value per logical cell. */
+    addx2   a2, a2, a3
+1:  mov     a8, a2
+    mov     a9, a4
+2:  s16i    a6, a8, 0
+    addi    a8, a8, 2
+    addi    a9, a9, -1
+    bnez    a9, 2b
+    movi    a7, COLS * 2
+    add     a2, a2, a7
+    addi    a5, a5, -1
+    bnez    a5, 1b
+    ret
+.Lwide_box:
     addx8   a2, a2, a3
     slli    a7, a6, 16
     or      a6, a6, a7
@@ -581,7 +644,14 @@ gesture_draw:
     neg     a7, a7
     neg     a8, a8
 1:  l32i    a11, a12, CANVAS
-    addx8   a11, a3, a11
+    movi    a9, menu_pixels
+    bne     a11, a9, 2f
+    movi    a7, 2
+    movi    a8, COLS * 2
+    addx2   a11, a3, a11
+    j       3f
+2:  addx8   a11, a3, a11
+3:
     slli    a3, a5, 16
     or      a5, a5, a3
     movi    a3, .Lfont - 64
@@ -598,6 +668,14 @@ gesture_draw:
     movi    a2, 3
 .Lbit:
     bbci    a4, 0, .Lskip
+    bnei    a7, 2, .Lwide_glyph
+    s16i    a5, a10, 0
+    beqz    a6, .Lskip
+    s16i    a5, a10, 2
+    s16i    a5, a10, COLS * 2
+    s16i    a5, a10, COLS * 2 + 2
+    j       .Lskip
+.Lwide_glyph:
     s32i    a5, a10, 0
     s32i    a5, a10, 4
     beqz    a6, .Lskip
