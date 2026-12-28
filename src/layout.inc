@@ -78,7 +78,7 @@
 .equ CANVAS,      260          /* Drawing target before fine composition */
 .equ UI_KEY,      264          /* Last complete page, 0 outside the UI */
 .equ UI_FRAME,    268          /* Diagnostics refresh reference */
-.equ UI_READY,    272          /* Complete page awaiting scanout */
+.equ PAGE_PALETTE, 272         /* RGB565 pair table for a completed page, or 0 */
 .equ STATE_SIZE,  276
 .equ FINE_WIDTH,  COLS * 2
 .equ FINE_SIZE,   CELLS * 4

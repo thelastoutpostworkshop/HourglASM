@@ -19,35 +19,6 @@
     .byte 15,48,64,48,15,0      /* V */
 .Lpause:
     .byte 62,0,62
-/* Compact labels only appear when no battery reading is available. */
-.equ A, 30 | (5 << 8) | (30 << 16)
-.equ B, 31 | (21 << 8) | (10 << 16)
-.equ C, 14 | (17 << 8) | (17 << 16)
-.equ D, 31 | (17 << 8) | (14 << 16)
-.equ E, 31 | (21 << 8) | (17 << 16)
-.equ H, 31 | (4 << 8) | (31 << 16)
-.equ I, 17 | (31 << 8) | (17 << 16)
-.equ K, 31 | (4 << 8) | (27 << 16)
-.equ L, 31 | (16 << 8) | (16 << 16)
-.equ M, 31 | (2 << 8) | (31 << 16)
-.equ N, 31 | (6 << 8) | (31 << 16)
-.equ O, 14 | (17 << 8) | (14 << 16)
-.equ P, 31 | (5 << 8) | (2 << 16)
-.equ R, 31 | (5 << 8) | (26 << 16)
-.equ S, 18 | (21 << 8) | (9 << 16)
-.equ T, 1 | (31 << 8) | (1 << 16)
-.equ U, 15 | (16 << 8) | (15 << 16)
-.equ V, 7 | (24 << 8) | (7 << 16)
-.equ Y, 3 | (28 << 8) | (3 << 16)
-.balign 4
-.Lnames:
-    .long 6,S,A,H,A,R,A,0,0,0,0,0
-    .long 6,A,R,C,T,I,C,0,0,0,0,0
-    .long 7,V,O,L,C,A,N,O,0,0,0,0
-    .long 9,C,Y,B,E,R,P,U,N,K,0,0
-    .long 6,C,O,S,M,I,C,0,0,0,0,0
-    .long 11,R,A,D,I,O,A,C,T,I,V,E
-
 .section .text
 /* a2 = active palette. Clock in the top end plate, voltage in the other. */
 .global draw_hud
@@ -122,18 +93,7 @@ draw_hud:
     call0   .Lnumber
     j       .Ldone
 .Llabel:
-    l32i    a2, a12, PALETTE
-    movi    a3, .Lnames
-    movi    a5, 48
-    mull    a2, a2, a5
-    add     a3, a3, a2
-    l32i    a5, a3, 0
-    addi    a3, a3, 4
-    movi    a2, (ROWS - 9) * COLS + 40
-    slli    a5, a5, 2
-    srli    a9, a5, 1
-    sub     a2, a2, a9
-    call0   .Lcolumns
+    call0   theme_hud
 .Ldone:
     l32i    a0, a1, 0
     l32i    a12, a1, 4

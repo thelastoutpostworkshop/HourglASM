@@ -1,71 +1,69 @@
-/* Compact 3-by-5 type with two scales, signed strides and alignment.
- * All strings are ASCII and occupy at most nineteen logical characters. */
+/* Variable-width lettering on an indexed page or an RGB565 overlay. */
 .include "layout.inc"
-.equ BG,        0x0864
-.equ SURFACE,   0x10e7
-.equ LINE,      0x19cb
-.equ INK,       0xefbf
-.equ MUTED,     0x8558
-.equ SOFT,      0x4af0
-.equ CYAN,      0x36de
-.equ GOLD,      0xfdc7
+.equ BG,        0
+.equ SURFACE,   1
+.equ LINE,      2
+.equ INK,       3
+.equ MUTED,     4
+.equ SOFT,      5
+.equ CYAN,      6
+.equ GOLD,      7
+.equ ACCENTS,   8
 .equ RIGHT,     -1
 .equ CENTER,    -2
+.equ TRACK,      2
 
 .section .rodata
 .balign 4
 .Loptions: .long .Lmode,.Lthemes,.Lmaterials,.Ltimes,.Lbrightness,.Ldimming,.Lsavers,.Ltimeout
-.Laccent: .short GOLD,0x778f,0xfc45,0xfc5d,0xce3f,0xbfe4
-.Lfont:
-    .short 0x0000,0x2092,0x0000,0x0000,0x0000,0x52a5,0x6aaa,0x0000
-    .short 0x0000,0x0000,0x0000,0x05d0,0x0000,0x01c0,0x2000,0x12a4
-    .short 0x7b6f,0x749a,0x73e7,0x79e7,0x49ed,0x79cf,0x7bcf,0x24a7
-    .short 0x7bef,0x79ef,0x0410,0x0000,0x4454,0x0000,0x1511,0x0000
-    .short 0x0000,0x5bea,0x3aeb,0x624e,0x3b6b,0x72cf,0x12cf,0x6b4e
-    .short 0x5bed,0x7497,0x2b24,0x5aed,0x7249,0x5bfd,0x5ffd,0x2b6a
-    .short 0x12eb,0x6f6a,0x5aeb,0x388e,0x2497,0x7b6d,0x2b6d,0x5fed
-    .short 0x5aad,0x24ad,0x72a7
-.Llabels: .asciz "MODE","THEME","MATERIAL","TIMER","BRIGHTNESS","AUTO DIM","SAVER","AFTER","PREVIEW","DIAGNOSTICS","ABOUT","SAVE & EXIT"
-.Lmode: .asciz "TIMER","FREE PLAY"
-.Lthemes: .asciz "SAHARA","ARCTIC","VOLCANO","CYBERPUNK","COSMIC","RADIOACTIVE"
-.Lmaterials: .asciz "SAND","WATER","OIL","MERCURY","BALLS","ZERO G","SNOW"
+/* One word per pair of identical RGB565 pixels. Last six are themes. */
+.global ui_palette
+ui_palette:
+    .irp color,0x0864,0x10e7,0x19cb,0xefbf,0x9dfb,0x6372,0x46fe,0xfdc7,0xfdc7,0x778f,0xfc45,0xfc5d,0xce3f,0xbfe4
+        .short \color,\color
+    .endr
+.include "font.inc"
+.Llabels: .asciz "Mode","Theme","Material","Timer","Brightness","Auto dim","Saver","After","Preview","Diagnostics","About","Save & exit"
+.Lmode: .asciz "Timer","Free Play"
+.Lthemes: .asciz "Sahara","Arctic","Volcano","Cyberpunk","Cosmic","Radioactive"
+.Lmaterials: .asciz "Sand","Water","Oil","Mercury","Balls","Zero G","Snow"
 .Ltimes: .asciz "00:30","01:00","03:00","05:00","10:00","15:00"
 .Lbrightness: .asciz "10%","20%","30%","40%","50%","60%","70%","80%","90%","100%"
-.Ldimming: .asciz "OFF","ON"
-.Lsavers: .asciz "GLYPHS","CUBE","STARFIELD","PLASMA","FIRE","LAVA LAMP","LIFE"
-.Ltimeout: .asciz "OFF","15 SEC","30 SEC","1 MIN","2 MIN","5 MIN"
-.Lsettings: .asciz "SETTINGS"
-.Ldiag: .asciz "SYSTEM"
-.Labout: .asciz "ABOUT"
+.Ldimming: .asciz "Off","On"
+.Lsavers: .asciz "Digital Rain","Cube","Starfield","Plasma","Fire","Lava Lamp","Life"
+.Ltimeout: .asciz "Off","15 sec","30 sec","1 min","2 min","5 min"
+.Lsettings: .asciz "Settings"
+.Ldiag: .asciz "System"
+.Labout: .asciz "About"
 .Larrow: .asciz ">"
-.Lnav: .asciz "TILT OR DOUBLE TAP"
-.Lselect: .asciz "TAP TO SELECT"
-.Lexit: .asciz "HOLD TO EXIT"
-.Lreturn: .asciz "TAP TO GO BACK"
+.Lnav: .asciz "Tilt or double tap"
+.Lselect: .asciz "Tap to select"
+.Lexit: .asciz "Hold to exit"
+.Lreturn: .asciz "Tap to go back"
 .Lrender: .asciz "FPS"
-.Lgrains: .asciz "PARTICLES"
+.Lgrains: .asciz "Particles"
 .Lcore0: .asciz "CPU 0"
 .Lcore1: .asciz "CPU 1"
-.Lacc: .asciz "MOTION / MG"
+.Lacc: .asciz "Motion / mg"
 .Laxis: .asciz "X","Y","Z"
-.Lhardware: .asciz "MEMORY & POWER"
-.Lram: .asciz "SRAM KIB"
+.Lhardware: .asciz "Memory & power"
+.Lram: .asciz "SRAM KiB"
 .Lps: .asciz "PSRAM"
-.Lactive: .asciz "8 MIB"
+.Lactive: .asciz "8 MiB"
 .Lnone: .asciz "--"
-.Lbat: .asciz "BATTERY"
-.Ltitle: .asciz "HOURGLASM"
-.Lver: .asciz "V0.5"
-.Lauthor: .asciz "THE LAST OUTPOST"
-.Lcompany: .asciz "WORKSHOP"
+.Lbat: .asciz "Battery"
+.Ltitle: .asciz "HourglASM"
+.Lver: .asciz "v0.5"
+.Lauthor: .asciz "The Last Outpost"
+.Lcompany: .asciz "Workshop"
 .Lcpu: .asciz "ESP32-S3"
-.Lasm: .asciz "PURE XTENSA ASM"
-.Lpause: .asciz "PAUSE"
-.Lresume: .asciz "RESUME"
-.Lmenu: .asciz "MENU"
-.Lsleep: .asciz "SLEEP"
-.Lclose: .asciz "EXIT"
-.Lback: .asciz "BACK"
+.Lasm: .asciz "Pure Xtensa ASM"
+.Lpause: .asciz "Pause"
+.Lresume: .asciz "Resume"
+.Lmenu: .asciz "Menu"
+.Lsleep: .asciz "Sleep"
+.Lclose: .asciz "Exit"
+.Lback: .asciz "Back"
 .Lbars: .asciz "II"
 
 .section .text
@@ -79,10 +77,8 @@
     movi    a12, state
     movi    a2, 0
     s32i    a2, a1, 20              /* Zero or rotated origin in cells */
-    movi    a15, .Laccent
-    l32i    a2, a12, PALETTE
-    addx2   a15, a2, a15
-    l16ui   a15, a15, 0
+    l32i    a15, a12, PALETTE
+    addi    a15, a15, ACCENTS
 .endm
 .macro end_ui
     l32i    a0, a1, 0
@@ -153,13 +149,13 @@ ui_draw:
     call0   lcd_planes
 .Lpaint:
     s32i    a13, a1, 28
-    movi    a2, menu_pixels
+    movi    a2, page_pixels
     s32i    a2, a12, CANVAS
     rect 0,0,80,205,BG
-    rect 0,0,80,20,SURFACE
-    rect 0,19,80,1,LINE
+    rect 0,0,80,22,SURFACE
+    rect 0,21,80,1,LINE
     /* Brand mark */
-    movi    a13, 4
+    movi    a13, 5
 1:  movi    a2, 5
     mov     a3, a13
     movi    a4, 9
@@ -167,14 +163,14 @@ ui_draw:
     mov     a6, a15
     call0   .Lbox
     addi    a13, a13, 11
-    movi    a2, 16
+    movi    a2, 17
     blt     a13, a2, 1b
     movi    a13, 0
 2:  movi    a14, 0
 3:  movi    a2, 5
     add     a2, a2, a13
     add     a2, a2, a14
-    addi    a3, a13, 5
+    addi    a3, a13, 6
     movi    a4, 1
     movi    a5, 1
     movi    a6, INK
@@ -182,7 +178,7 @@ ui_draw:
     movi    a2, 5
     add     a2, a2, a13
     add     a2, a2, a14
-    movi    a3, 14
+    movi    a3, 15
     sub     a3, a3, a13
     movi    a4, 1
     movi    a5, 1
@@ -199,15 +195,15 @@ ui_draw:
     l32i    a2, a12, SCREEN
     beqi    a2, 2, .Lsystem_page
     beqi    a2, 3, .Labout_page
-    label .Lsettings,17,5,INK,1
+    label .Lsettings,18,2,INK,1
     rect 4,118,72,1,LINE
     movi    a13, 0
-    movi    a14, 25
+    movi    a14, 24
 .Litem:
     l32i    a2, a12, CURSOR
     bne     a2, a13, .Lnormal
     movi    a2, 2
-    addi    a3, a14, -3
+    addi    a3, a14, -1
     movi    a4, 76
     movi    a5, 11
     mov     a6, a15
@@ -261,16 +257,16 @@ ui_draw:
     addi    a14, a14, 12
     addi    a13, a13, 1
     bnei    a13, 8, 1f
-    addi    a14, a14, 5
+    addi    a14, a14, 4
 1:  blti    a13, MENU_COUNT, .Litem
     rect 0,171,80,34,SURFACE
-    label .Lnav,CENTER,176,CYAN
-    label .Lselect,CENTER,185,INK
-    label .Lexit,CENTER,194,MUTED
+    label .Lnav,CENTER,173,CYAN
+    label .Lselect,CENTER,184,INK
+    label .Lexit,CENTER,195,MUTED
     j       .Lpage_done
 
 .Lsystem_page:
-    label .Ldiag,19,5,INK,1
+    label .Ldiag,18,2,INK,1
     label .Lrender,5,26,MUTED
     l32i    a2, a12, RATE
     movi    a4, 26
@@ -288,7 +284,7 @@ ui_draw:
     movi    a4, 62
     call0   .Lpercent
     rect 0,74,80,11,SURFACE
-    label .Lacc,5,77,CYAN
+    label .Lacc,5,75,CYAN
     movi    a13, 0
     movi    a14, 89
 .Laxes:
@@ -300,7 +296,7 @@ ui_draw:
     movi    a6, 0
     call0   .Ltext
     movi    a2, 13
-    addi    a3, a14, 2
+    addi    a3, a14, 3
     movi    a4, 34
     movi    a5, 1
     movi    a6, LINE
@@ -318,7 +314,7 @@ ui_draw:
     abs     a4, a4
     movi    a3, 1
     max     a4, a4, a3
-    addi    a3, a14, 1
+    addi    a3, a14, 2
     movi    a5, 3
     mov     a6, a15
     call0   .Lbox
@@ -333,7 +329,7 @@ ui_draw:
     addi    a13, a13, 1
     blti    a13, 3, .Laxes
     rect 0,123,80,11,SURFACE
-    label .Lhardware,5,126,CYAN
+    label .Lhardware,5,124,CYAN
     label .Lram,5,139,MUTED
     movi    a2, _sram_kib
     movi    a4, 139
@@ -357,9 +353,9 @@ ui_draw:
     j       .Lback_bar
 
 .Labout_page:
-    label .Labout,19,5,INK,1
-    label .Ltitle,CENTER,32,INK,1
-    label .Lver,CENTER,48,CYAN
+    label .Labout,18,4,INK,1
+    label .Ltitle,CENTER,28,INK,1
+    label .Lver,CENTER,49,CYAN
     /* A miniature glass and a falling stream. */
     movi    a13, 0
 1:  addi    a2, a13, 25
@@ -386,21 +382,21 @@ ui_draw:
     rect 22,96,36,2,INK
     rect 39,77,2,15,GOLD
     label .Lauthor,CENTER,111,INK
-    label .Lcompany,CENTER,120,INK
+    label .Lcompany,CENTER,122,INK
     rect 10,134,60,1,LINE
     label .Lcpu,CENTER,145,CYAN
     label .Lasm,CENTER,155,MUTED
 .Lback_bar:
     rect 0,177,80,28,SURFACE
-    label .Lreturn,CENTER,188,CYAN
+    label .Lreturn,CENTER,187,CYAN
 .Lpage_done:
     call0   gesture_draw
     l32i    a2, a1, 28
     s32i    a2, a12, UI_KEY
     l32i    a2, a12, FRAME
     s32i    a2, a12, UI_FRAME
-    movi    a2, 1
-    s32i    a2, a12, UI_READY
+    movi    a2, ui_palette
+    s32i    a2, a12, PAGE_PALETTE
     end_ui
 
 .global free_hud
@@ -419,23 +415,41 @@ free_hud:
     l32i    a3, a12, MATERIAL
     call0   .Lpick
     movi    a3, CENTER
-    movi    a4, 3
+    movi    a4, 2
     mov     a5, a15
     movi    a6, 0
     call0   .Ltext
     l32i    a2, a12, PAUSED
     beqz    a2, 2f
-    label .Lbars,6,3,INK
-    label .Lbars,RIGHT,3,INK
-2:  movi    a2, .Lthemes
+    label .Lbars,6,2,INK
+    label .Lbars,RIGHT,2,INK
+2:  call0   .Ltheme_name
+    end_ui
+
+/* The timer also shows the theme when it has no voltage reading. */
+.global theme_hud
+.balign 4
+theme_hud:
+    begin_ui
+    l32i    a2, a12, HUD_FLIP
+    beqz    a2, 1f
+    movi    a2, CELLS-1
+    s32i    a2, a1, 20
+1:  call0   .Ltheme_name
+    end_ui
+
+.balign 4
+.Ltheme_name:
+    s32i    a0, a1, 24
+    movi    a2, .Lthemes
     l32i    a3, a12, PALETTE
     call0   .Lpick
     movi    a3, CENTER
-    movi    a4, 197
+    movi    a4, 196
     movi    a5, INK
     movi    a6, 0
-    call0   .Ltext
-    end_ui
+    l32i    a0, a1, 24
+    j       .Ltext
 
 .global gesture_draw
 .balign 4
@@ -464,7 +478,11 @@ gesture_draw:
     movi    a3, 0
     movi    a4, 80
     movi    a5, 12
-    mov     a6, a15
+    l32i    a7, a12, CANVAS
+    movi    a8, page_pixels
+    bne     a7, a8, 2f
+    movi    a5, 21
+2:  mov     a6, a15
     call0   .Lbox
     l32i    a2, a12, SCREEN
     bnez    a2, 1f
@@ -474,10 +492,14 @@ gesture_draw:
     s32i    a2, a1, 20
 1:  mov     a2, a14
     movi    a3, CENTER
-    movi    a4, 1
+    movi    a4, 2
     movi    a5, BG
-    movi    a6, 1
-    call0   .Ltext
+    movi    a6, 0
+    l32i    a7, a12, CANVAS
+    movi    a8, page_pixels
+    bne     a7, a8, 2f
+    movi    a4, 7
+2:  call0   .Ltext
     end_ui
 
 /* Select a zero-terminated string by index. */
@@ -501,7 +523,7 @@ gesture_draw:
     minu    a2, a2, a3
     s32i    a2, a1, 48
     movi    a2, 5
-    addi    a3, a4, 7
+    addi    a3, a4, 8
     movi    a4, 70
     movi    a5, 1
     movi    a6, LINE
@@ -514,7 +536,7 @@ gesture_draw:
     beqz    a4, 1f
     movi    a2, 5
     l32i    a3, a1, 44
-    addi    a3, a3, 7
+    addi    a3, a3, 8
     movi    a5, 1
     mov     a6, a15
     call0   .Lbox
@@ -574,16 +596,18 @@ gesture_draw:
     movi    a6, 0
     j       .Ltext
 
-/* Fill a2=x, a3=y, a4=width, a5=height with a6=RGB565. */
+/* Fill a2=x, a3=y, a4=width, a5=height with a6=palette index. */
 .balign 4
 .Lbox:
     movi    a7, COLS
     mull    a3, a3, a7
     add     a2, a2, a3
     l32i    a3, a12, CANVAS
-    movi    a7, menu_pixels
+    movi    a7, page_pixels
     bne     a3, a7, .Lwide_box
-    /* A page only needs one RGB565 value per logical cell. */
+    /* Fill two adjacent indexed dots at a time. */
+    slli    a7, a6, 8
+    or      a6, a7, a6
     addx2   a2, a2, a3
 1:  mov     a8, a2
     mov     a9, a4
@@ -598,8 +622,9 @@ gesture_draw:
     ret
 .Lwide_box:
     addx8   a2, a2, a3
-    slli    a7, a6, 16
-    or      a6, a6, a7
+    movi    a7, ui_palette
+    addx4   a7, a6, a7
+    l32i    a6, a7, 0
     movi    a7, COLS * 8
 1:  mov     a8, a2
     mov     a9, a4
@@ -613,101 +638,108 @@ gesture_draw:
     bnez    a5, 1b
     ret
 
-/* a2 string, a3 x or alignment, a4 y, a5 ink, a6 double size. */
+/* a2 string, a3 x in 4-pixel cells or alignment, a4 y, a5 ink,
+ * a6 double size (page titles only). Measure and draw in 2-pixel dots.
+ * Rotated overlays reverse both strides, including the two dots in a cell. */
 .balign 4
 .Ltext:
-    bgez    a3, .Lplace
+    l32i    a11, a12, CANVAS
+    l32i    a9, a1, 20
+    addi    a1, a1, -16
+    s32i    a12, a1, 0
+    s32i    a13, a1, 4
+    s32i    a14, a1, 8
+    s32i    a15, a1, 12
+    movi    a12, ui_font - 32 * 8
+    bltz    a3, .Lmeasure
+    slli    a3, a3, 1
+    j       .Lplace
+.Lmeasure:
     mov     a7, a2
+    movi    a10, -TRACK
 1:  l8ui    a8, a7, 0
+    beqz    a8, 2f
+    addx8   a8, a8, a12
+    l8ui    a8, a8, 0
+    extui   a8, a8, 0, 4
+    add     a10, a10, a8
+    addi    a10, a10, TRACK
     addi    a7, a7, 1
-    bnez    a8, 1b
-    sub     a7, a7, a2
-    addi    a7, a7, -1
-    slli    a7, a7, 2
-    beqz    a6, 2f
-    slli    a7, a7, 1
-2:  beqi    a3, RIGHT, 3f
-    srli    a7, a7, 1
-    movi    a3, 40
-    j       4f
-3:  movi    a3, 76
-4:  sub     a3, a3, a7
+    j       1b
+2:  beqz    a6, 3f
+    slli    a10, a10, 1
+3:  beqi    a3, RIGHT, 4f
+    movi    a3, COLS * 2
+    sub     a3, a3, a10
+    srli    a3, a3, 1
+    j       .Lplace
+4:  movi    a3, (COLS - 5) * 2
+    sub     a3, a3, a10
 .Lplace:
-    movi    a8, COLS
+    movi    a8, COLS * 2
     mull    a4, a4, a8
     add     a3, a3, a4
-    movi    a7, 8
-    movi    a8, COLS * 8
-    l32i    a9, a1, 20
+    movi    a7, page_pixels
+    bne     a11, a7, .Loverlay
+    add     a11, a11, a3
+    addi    a7, a6, 1
+    j       .Lstrides
+.Loverlay:
+    movi    a7, 4
     beqz    a9, 1f
+    slli    a9, a9, 1
+    addi    a9, a9, 1
     sub     a3, a9, a3
     neg     a7, a7
-    neg     a8, a8
-1:  l32i    a11, a12, CANVAS
-    movi    a9, menu_pixels
-    bne     a11, a9, 2f
-    movi    a7, 2
-    movi    a8, COLS * 2
-    addx2   a11, a3, a11
-    j       3f
-2:  addx8   a11, a3, a11
-3:
-    slli    a3, a5, 16
-    or      a5, a5, a3
-    movi    a3, .Lfont - 64
+1:  addx4   a11, a3, a11
+    movi    a10, ui_palette
+    addx4   a10, a5, a10
+    l32i    a5, a10, 0
+.Lstrides:
+    mull    a8, a8, a7
 .Lcharacter:
     l8ui    a4, a2, 0
     beqz    a4, .Ltext_done
     addi    a2, a2, 1
-    addx2   a4, a4, a3
-    l16ui   a4, a4, 0
-    mov     a10, a11
-    s32i    a2, a1, 24
-    movi    a9, 5
+    addx8   a4, a4, a12
+    l8ui    a15, a4, 0
+    mov     a14, a11
+    bbci    a15, 7, 1f
+    addx2   a14, a8, a14
+1:  extui   a15, a15, 0, 4
+    addi    a15, a15, TRACK
+    mull    a15, a15, a7
+    add     a11, a11, a15
+    addi    a13, a4, 7
 .Lglyph_row:
-    movi    a2, 3
+    l8ui    a9, a4, 1
+    addi    a4, a4, 1
+    mov     a10, a14
+    add     a14, a14, a8
+    beqz    a9, .Lnext_row
 .Lbit:
-    bbci    a4, 0, .Lskip
-    bnei    a7, 2, .Lwide_glyph
-    s16i    a5, a10, 0
-    beqz    a6, .Lskip
-    s16i    a5, a10, 2
-    s16i    a5, a10, COLS * 2
-    s16i    a5, a10, COLS * 2 + 2
-    j       .Lskip
-.Lwide_glyph:
+    bbci    a9, 0, .Lskip
+    beqi    a7, 1, .Ldot
+    beqi    a7, 2, .Ltitle_dot
     s32i    a5, a10, 0
-    s32i    a5, a10, 4
-    beqz    a6, .Lskip
-    /* Double-size is used only on upright pages and gesture banners. */
-    add     a3, a10, a7
-    s32i    a5, a3, 0
-    s32i    a5, a3, 4
-    add     a3, a3, a8
-    s32i    a5, a3, 0
-    s32i    a5, a3, 4
-    sub     a3, a3, a7
-    s32i    a5, a3, 0
-    s32i    a5, a3, 4
+    j       .Lskip
+.Ltitle_dot:
+    s8i     a5, a10, 1
+    s8i     a5, a10, COLS * 2
+    s8i     a5, a10, COLS * 2 + 1
+.Ldot:
+    s8i     a5, a10, 0
 .Lskip:
-    srli    a4, a4, 1
+    srli    a9, a9, 1
     add     a10, a10, a7
-    beqz    a6, 1f
-    add     a10, a10, a7
-1:  addi    a2, a2, -1
-    bnez    a2, .Lbit
-    addx2   a3, a7, a7
-    sub     a3, a8, a3
-    add     a10, a10, a3
-    beqz    a6, 1f
-    add     a10, a10, a3
-1:  addi    a9, a9, -1
-    bnez    a9, .Lglyph_row
-    addx4   a11, a7, a11
-    beqz    a6, 1f
-    addx4   a11, a7, a11
-1:  movi    a3, .Lfont - 64
-    l32i    a2, a1, 24
+    bnez    a9, .Lbit
+.Lnext_row:
+    bne     a4, a13, .Lglyph_row
     j       .Lcharacter
 .Ltext_done:
+    l32i    a12, a1, 0
+    l32i    a13, a1, 4
+    l32i    a14, a1, 8
+    l32i    a15, a1, 12
+    addi    a1, a1, 16
     ret

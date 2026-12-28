@@ -277,7 +277,7 @@ lcd_planes:
     movi    a2, 0
     ret
 
-/* Copy a completed 80 x 205 page to the live plane in raster order.
+/* Copy a completed 160 x 205 indexed page to the live plane in raster order.
  * Start with 5..10 physical lines left in the old frame. DMA has already
  * consumed the top rows and hasn't prefetched the next frame yet. The
  * 80 lines of vertical blanking provide another 1.93 ms of headroom.
@@ -322,19 +322,23 @@ lcd_page:
     call0   ticks
     mov     a9, a2
 .endif
-    movi    a4, menu_pixels
+    movi    a4, page_pixels
     movi    a5, pixels
-    movi    a6, menu_pixels + CELLS * 2
+    movi    a6, page_pixels + CELLS * 2
+    /* The producer has finished both the page and its palette selection. */
+    movi    a7, state
+    l32i    a3, a7, PAGE_PALETTE
+    movi    a8, 0
+    s32i    a8, a7, PAGE_PALETTE
 .Lexpand:
     .irp k,0,1,2,3,4,5,6,7
-        l16ui   a7, a4, \k * 2
-        slli    a8, a7, 16
-        or      a7, a7, a8
-        s32i    a7, a5, \k * 8
-        s32i    a7, a5, \k * 8 + 4
+        l8ui    a7, a4, \k
+        addx4   a7, a7, a3
+        l32i    a8, a7, 0
+        s32i    a8, a5, \k * 4
     .endr
-    addi    a4, a4, 16
-    addi    a5, a5, 64
+    addi    a4, a4, 8
+    addi    a5, a5, 32
     bltu    a4, a6, .Lexpand
     memw
 .ifdef CHECK

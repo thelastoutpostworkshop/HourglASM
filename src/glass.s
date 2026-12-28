@@ -13,10 +13,10 @@ pixels: .space CELLS * 8
 pixels2:
 cells:  .space CELLS * 2            /* outline, then lighting */
 speeds: .space FINE_SIZE
-/* On menu pages DMA uses pixels only. The tail of pixels2 fits a
- * complete 80x205 RGB565 page without touching either particle grid. */
-.global menu_pixels
-menu_pixels: .space CELLS * 2
+/* Menus and Digital Rain use single-plane scanout. The tail of pixels2 fits a
+ * complete 160x205 indexed page without touching either particle grid. */
+.global page_pixels
+page_pixels: .space CELLS * 2
 .if CELLS * 2 + FINE_SIZE + CELLS * 2 != CELLS * 8
     .error "Working memory must fit exactly in the second RGB plane"
 .endif
@@ -296,7 +296,7 @@ draw:
     j       ui_draw
 1:  movi    a4, 0
     s32i    a4, a2, UI_KEY
-    s32i    a4, a2, UI_READY
+    s32i    a4, a2, PAGE_PALETTE
     beqz    a3, 1f
     j       saver_draw
 1:  l32i    a3, a2, HIRES

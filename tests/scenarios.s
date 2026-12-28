@@ -488,20 +488,20 @@ run_checks:
     mov     a14, a2
     call0   render_submit
     call0   render_wait
-    expect UI_READY, 1, 256
+    expect PAGE_PALETTE, ui_palette, 256
     call0   .Lfingerprint
     beq     a2, a14, 1f
     movi    a2, 257
     j       .Lreturn
 1:  call0   present
-    expect UI_READY, 0, 258
+    expect PAGE_PALETTE, 0, 258
     call0   .Lfingerprint
     mov     a14, a2
     put FRAME, 500
     put AX, 900
     call0   render_submit
     call0   render_wait
-    expect UI_READY, 0, 259
+    expect PAGE_PALETTE, 0, 259
 
     /* Visit every cursor position twice, including the wrap. No
      * text or highlight is allowed to leak into the previous frame. */
@@ -510,7 +510,7 @@ run_checks:
     event 2
     call0   render_submit
     call0   render_wait
-    expect UI_READY, 1, 260
+    expect PAGE_PALETTE, ui_palette, 260
     call0   .Lfingerprint
     beq     a2, a14, 1f
     movi    a2, 261
@@ -524,8 +524,8 @@ run_checks:
     addi    a13, a13, -1
     bnez    a13, .Lpages
 
-    /* The packed staging page and the displayed full-width text must
-     * agree for all 16,400 cells. A banner must restore the same page. */
+    /* The indexed staging page and the displayed full-width text must
+     * agree for all 32,800 dots. A banner must restore the same page. */
     put GESTURE, 1
     present_frame
     call0   .Lfingerprint
@@ -538,37 +538,66 @@ run_checks:
     beq     a2, a14, 1f
     movi    a2, 264
     j       .Lreturn
-1:  movi    a3, menu_pixels
+1:  movi    a3, page_pixels
     movi    a4, pixels
     movi    a5, pixels + CELLS * 8
     movi    a2, 265
-1:  l16ui   a6, a3, 0
-    slli    a7, a6, 16
-    or      a6, a6, a7
+    movi    a8, ui_palette
+    movi    a9, 14
+1:  l8ui    a6, a3, 0
+    bgeu    a6, a9, .Lreturn
+    addx4   a6, a6, a8
+    l32i    a6, a6, 0
     l32i    a7, a4, 0
     bne     a6, a7, .Lreturn
-    l32i    a7, a4, 4
-    bne     a6, a7, .Lreturn
-    addi    a3, a3, 2
-    addi    a4, a4, 8
+    addi    a3, a3, 1
+    addi    a4, a4, 4
     bltu    a4, a5, 1b
 
     /* Visiting the same row with a changed value must repaint it. */
     put MATERIAL, 1
     call0   render_submit
     call0   render_wait
-    expect UI_READY, 1, 266
+    expect PAGE_PALETTE, ui_palette, 266
     call0   present
     put MATERIAL, 0
     present_frame
-    movi    a13, 8
+    /* Tap once past Life to select Digital Rain, then preview it. */
+    movi    a13, 6
 .Lnext_menu:
     event 2
     addi    a13, a13, -1
     bnez    a13, .Lnext_menu
+    expect CURSOR, 6, 273
+    put SAVER_ID, 6
+    event 1
+    expect SAVER_ID, 0, 274
+    present_frame
+    event 2
+    event 2
     expect CURSOR, 8, 158
     event 1
     expect SCREEN, 4, 159
+    expect PREVIEW, 1, 275
+    expect SAVER_ID, 0, 276
+
+    /* A new trail may not clear the visible image during a scan. */
+    call0   .Lfingerprint
+    mov     a14, a2
+    call0   render_submit
+    call0   render_wait
+    expect PAGE_PALETTE, rain_palette, 277
+    call0   .Lfingerprint
+    beq     a2, a14, 1f
+    movi    a2, 278
+    j       .Lreturn
+1:  call0   present
+    expect PAGE_PALETTE, 0, 279
+    call0   .Lfingerprint
+    bne     a2, a14, 1f
+    movi    a2, 280
+    j       .Lreturn
+1:
 
     /* Draw through the worker on every frame. Compare two complete
      * images so a blank, stale or frozen saver fails with 206 + its ID.
@@ -605,11 +634,11 @@ run_checks:
     put FRAME, 2
     call0   render_submit
     call0   render_wait
-    expect UI_READY, 0, 267
+    expect PAGE_PALETTE, 0, 267
     put FRAME, 3
     call0   render_submit
     call0   render_wait
-    expect UI_READY, 1, 268
+    expect PAGE_PALETTE, ui_palette, 268
     call0   present
     event 1
     event 2
@@ -619,7 +648,7 @@ run_checks:
     put FRAME, 900
     call0   render_submit
     call0   render_wait
-    expect UI_READY, 0, 269
+    expect PAGE_PALETTE, 0, 269
     event 1
     event 2
     event 1                       /* Exit applies one pending restart. */

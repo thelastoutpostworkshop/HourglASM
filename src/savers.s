@@ -33,9 +33,12 @@ wave_q7:                          /* 256 phases, signed Q7 */
     .byte -117,-116,-115,-113,-112,-111,-109,-107,-106,-104,-102,-100,-98,-96,-94,-92
     .byte -90,-88,-85,-83,-81,-78,-76,-73,-71,-68,-65,-63,-60,-57,-54,-51
     .byte -49,-46,-43,-40,-37,-34,-31,-28,-25,-22,-19,-16,-12,-9,-6,-3
-.Lrain_ink:
-    .short 0xefff,0xbffd,0x87fb,0x57f8,0x2fd5,0x07b2,0x06b0,0x05ae
-    .short 0x04ac,0x03aa,0x02a8,0x0206,0x0185,0x0104,0x00c3,0x0062
+.balign 4
+.global rain_palette
+rain_palette:
+    .irp color,0x0043,0xefff,0xbffd,0x87fb,0x57f8,0x2fd5,0x07b2,0x06b0,0x05ae,0x052d,0x048c,0x03cb,0x0329,0x0288,0x01e6,0x0145,0x00a3
+        .short \color,\color
+    .endr
 .Lnebula:
     .short 0x0044,0x0085,0x00a7,0x00c9,0x08eb,0x090c,0x094e,0x0970
     .short 0x1192,0x11b3,0x1254,0x12d5,0x1376,0x0bf7,0x0c98,0x0d18
@@ -69,11 +72,7 @@ wave_q7:                          /* 256 phases, signed Q7 */
     .short 0x0847,0x10ca,0x192e,0x21b1,0x39f3,0x4a55,0x6298,0x5319
     .short 0x439b,0x341d,0x4cdd,0x5d9e,0x765f,0xa6df,0xcf5f,0xffdf
 .Lrunes:
-    /* Five rows of three bits, least significant row first. */
-    .short 0x79a7,0x4b4f,0x26b6,0x5d75,0x1d2c,0x3ae7,0x57d5,0x7657
-    .short 0x3afa,0x6e76,0x157f,0x49ed,0x2eb2,0x4b99,0x1c4e,0x5747
-    .short 0x47de,0x6bac,0x66f3,0x29be,0x3ad1,0x5372,0x2957,0x7add
-    .short 0x3d29,0x15a7,0x77d2,0x4e79,0x29f2,0x6b7c,0x3be5,0x7cdb
+    .ascii "0123456789ABCDEFGHJKLMNPRSTUVWXY"
 .Ledges:
     .byte 0,1, 2,3, 4,5, 6,7, 0,2, 1,3, 4,6, 5,7, 0,4, 1,5, 2,6, 3,7
 
@@ -118,6 +117,7 @@ saver_draw:
     beqi    a2, 4, .Lfire
     beqi    a2, 5, .Llava
     beqi    a2, 6, .Llife
+    beqz    a2, .Lrain
     /* Clear the common night sky eight physical pixels at a time. */
     movi    a3, 0x00430043
     mov     a4, a14
@@ -129,12 +129,26 @@ saver_draw:
     addi    a4, a4, 16
     bltu    a4, a5, 2b
     beqi    a2, 1, .Lcube
-    beqi    a2, 2, .Lwarp
+    j       .Lwarp
 
-/* Falling glyphs. Twenty independent phase offsets, four speeds, and
- * occasional mutations inside each fading string of original symbols. */
-    movi    a13, 0x69fa1735
-    movi    a15, pixels + 640
+/* Digital Rain. Sixteen columns, four speeds and independent phases.
+ * Each 20-pixel column has room for eight two-pixel dots plus gutters. */
+.Lrain:
+    /* Switch away from the Free Play plane before borrowing its tail.
+     * Never clear the visible frame while the panel is scanning it. */
+    call0   lcd_planes             /* a2 = 0 (Digital Rain) */
+    movi    a14, page_pixels
+    mov     a3, a14
+    movi    a4, page_pixels + CELLS * 2
+    movi    a5, 0
+1:  s32i    a5, a3, 0
+    s32i    a5, a3, 4
+    s32i    a5, a3, 8
+    s32i    a5, a3, 12
+    addi    a3, a3, 16
+    bltu    a3, a4, 1b
+    movi    a13, 0x69faf34b
+    movi    a15, page_pixels + COLS * 2
 .Lcolumn:
     next_rand a13,a2
     extui   a3, a13, 24, 2
@@ -146,49 +160,54 @@ saver_draw:
     extui   a3, a3, 0, 8
     movi    a4, 0
 .Ltail:
-    movi    a5, 200
+    movi    a5, ROWS - 7 + 1
     bge     a3, a5, .Lnext_glyph
-    movi    a5, 640
+    movi    a5, COLS * 2
     mull    a5, a5, a3
     add     a5, a5, a14
-    movi    a6, .Lrain_ink
-    addx2   a6, a4, a6
-    l16ui   a6, a6, 0
-    slli    a7, a6, 16
-    or      a6, a6, a7
-    /* Derive symbol from column, position and a slower independent phase. */
+    addi    a6, a4, 1             /* 0 is sky, 1..16 fade along a trail */
+    /* Carry letters with the trail. Stagger mutations so the entire
+     * column doesn't flicker whenever the head advances by one row. */
     add     a7, a13, a4
     next_rand a7,a8
-    srli    a8, a12, 4
-    add     a8, a8, a3
+    extui   a8, a7, 16, 6
+    add     a8, a8, a12
+    srli    a8, a8, 6
     xor     a7, a7, a8
     extui   a7, a7, 0, 5
     movi    a8, .Lrunes
-    addx2   a7, a7, a8
-    l16ui   a7, a7, 0
-    movi    a8, 5
-    movi    a9, 640
+    add     a7, a7, a8
+    l8ui    a7, a7, 0
+    movi    a8, ui_font - 32 * 8
+    addx8   a7, a7, a8
+    l8ui    a8, a7, 0
+    movi    a9, 10
+    sub     a8, a9, a8
+    srli    a8, a8, 1
+    add     a5, a8, a5
+    movi    a8, 7
+    movi    a9, COLS * 2
 .Lglyph:
-    bbci    a7, 0, 1f
-    s32i    a6, a5, 0
-    s32i    a6, a5, 4
-1:  bbci    a7, 1, 2f
-    s32i    a6, a5, 8
-    s32i    a6, a5, 12
-2:  bbci    a7, 2, 3f
-    s32i    a6, a5, 16
-    s32i    a6, a5, 20
-3:  srli    a7, a7, 3
+    l8ui    a10, a7, 1
+    .irp bit,0,1,2,3,4,5,6,7
+        bbci    a10, \bit, 1f
+        s8i     a6, a5, \bit
+1:
+    .endr
+    addi    a7, a7, 1
     add     a5, a5, a9
     addi    a8, a8, -1
     bnez    a8, .Lglyph
 .Lnext_glyph:
-    addi    a3, a3, -6
+    addi    a3, a3, -9
     extui   a3, a3, 0, 8
     addi    a4, a4, 1
     blti    a4, 16, .Ltail
-    addi    a14, a14, 32
+    addi    a14, a14, 10
     bltu    a14, a15, .Lcolumn
+    movi    a2, state
+    movi    a3, rain_palette
+    s32i    a3, a2, PAGE_PALETTE
     j       .Lreturn
 
 /* Projection of two nested cubes. Half-sizes 17 and 9 guarantee every

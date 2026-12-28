@@ -4,7 +4,7 @@ A digital hourglass and particle playground for the [Waveshare ESP32-S3-LCD-3.16
 
 | Timer | Free Play | Settings | Diagnostics | About |
 |:---:|:---:|:---:|:---:|:---:|
-| ![Timed hourglass](docs/hourglasm.png) | ![Fine sand passing through the neck](docs/free.png) | ![Settings with Mode selected](docs/settings.png) | ![Processor and motion readings](docs/system.png) | ![About HourglASM](docs/about.png) |
+| ![Timed hourglass](docs/hourglasm.png) | ![Fine sand passing through the neck](docs/free.png) | ![Settings with Digital Rain selected](docs/settings.png) | ![Processor and motion readings](docs/system.png) | ![About HourglASM](docs/about.png) |
 
 | Milestone | Features |
 | --- | --- |
@@ -14,7 +14,7 @@ A digital hourglass and particle playground for the [Waveshare ESP32-S3-LCD-3.16
 
 ## Try it
 
-The first boot starts a one-minute Sahara timer. Hold **BOOT** until **MENU** appears, then release. Tap the highlighted **Mode** row to select **Free Play**. Hold until **EXIT** and release. Tilt the board upright and double-tap to change material.
+The first boot starts a one-minute Sahara timer. Hold **BOOT** until **Menu** appears, then release. Tap the highlighted **Mode** row to select **Free Play**. Hold until **Exit** and release. Tilt the board upright and double-tap to change material.
 
 | BOOT gesture | Timer | Free Play | Settings |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ The first boot starts a one-minute Sahara timer. Hold **BOOT** until **MENU** ap
 | Hold 1.45 to 2.5 seconds | Open settings | Open settings | Save and exit |
 | Hold 2.5 seconds or longer | Sleep | Sleep | Sleep |
 
-Actions take effect on release. A single tap waits 350 ms for a possible second tap. Tap BOOT to wake from sleep. In settings, tilt the board left or right, then return to center to arm the next step. The selected row wraps around at either end. Tap to return from Diagnostics, About, or a saver preview. Selecting **Save & Exit** also closes settings.
+Actions take effect on release. A single tap waits 350 ms for a possible second tap. Tap BOOT to wake from sleep. In settings, tilt the board left or right, then return to center to arm the next step. The selected row wraps around at either end. Tap to return from Diagnostics, About, or a saver preview. Selecting **Save & exit** also closes settings.
 
 ### Timer
 
@@ -58,13 +58,15 @@ The six palettes add drifting dust and sunlight, snow and frost, embers and lava
 
 ### Screensavers and power
 
-| Digital rain | 3D cube | Warp | Plasma | Fire | Lava lamp | Life |
+| Digital Rain | Cube | Starfield | Plasma | Fire | Lava Lamp | Life |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | ![Falling glyphs](docs/rain.png) | ![Rotating wireframe](docs/cube.png) | ![Starfield](docs/warp.png) | ![Color waves](docs/plasma.png) | ![Pixel fire](docs/fire.png) | ![Lava lamp](docs/lava.png) | ![Conway's Game of Life](docs/life.png) |
 
-**Saver** selects a scene and **Preview** opens it immediately. **After** sets the idle delay to off, 15 seconds, 30 seconds, 1 minute, 2 minutes or 5 minutes. Automatic playback is available in Free Play and while a timer is paused or finished. Move the board or tap BOOT to return. An active countdown stays visible.
+To try **Digital Rain**, highlight **Saver** in Settings. Tap BOOT once per choice, waiting for the name to change between taps. Digital Rain follows **Life** and was called **GLYPHS** in earlier builds. Select **Preview** to watch the falling letters and numbers. Tap once to return, then choose **Save & exit** to keep your selection.
 
-**Brightness** steps from 10% to 100%. **Auto Dim** reduces the selected output to 30% of its normal level after 12 seconds of inactivity in those same modes. This feature uses motion and button activity. Manual sleep stops the LCD and DMA, parks core 1 and waits for the BOOT interrupt on core 0. USB and RAM stay powered.
+**After** sets the idle delay to off, 15 seconds, 30 seconds, 1 minute, 2 minutes or 5 minutes. Automatic playback is available in Free Play and while a timer is paused or finished. Move the board or tap BOOT to return. An active countdown stays visible.
+
+**Brightness** steps from 10% to 100%. **Auto dim** reduces the selected output to 30% of its normal level after 12 seconds of inactivity in those same modes. This feature uses motion and button activity. Manual sleep stops the LCD and DMA, parks core 1 and waits for the BOOT interrupt on core 0. USB and RAM stay powered.
 
 ## Build and run
 
@@ -98,11 +100,12 @@ The standalone image reserves the first 64 KiB for firmware and the final two 4 
 - [cores.s](src/cores.s), [glass.s](src/glass.s), [effects.s](src/effects.s) and [savers.s](src/savers.s) handle rendering. CPU0 samples the [IMU](src/imu.s) while CPU1 draws. A memory barrier protects the frame handoff. CPU0 can draw locally if the worker fails to respond.
 - [panel.s](src/panel.s), [rgb.s](src/rgb.s) and [psram.s](src/psram.s) drive the 320 × 820 panel at roughly 46 Hz. Timer reads each row of a 320 × 205 RGB565 buffer four times. Free Play interleaves a second 131,200-byte buffer and repeats each row twice. Both display buffers stay in internal SRAM to keep scanout steady. The second buffer doubles as Timer's physics workspace. Free Play moves its simulation and intermediate drawing into PSRAM after a startup probe samples locations across 8 MiB. If mapping fails, the renderer uses the second buffer as scratch space and merges the two subrows for display.
 - [controls.s](src/controls.s), [ui.s](src/ui.s), [hud.s](src/hud.s), [brightness.s](src/brightness.s) and [power.s](src/power.s) handle the button, menu, readouts, backlight PWM, ADC and sleep. GPIO0 doubles as LCD chip select and BOOT.
-- Settings and About redraw only when their contents change. Diagnostics refreshes every six frames. CPU1 draws each page offscreen in 32,800 bytes of the unused second display plane. Near the end of the LCD scan, CPU0 expands the finished page into the live buffer in row order.
+- Settings and About redraw only when their contents change. Diagnostics refreshes every six frames. For the menu and Digital Rain, CPU1 draws a 160 × 205 indexed page in 32,800 bytes of the unused second display plane. Near the end of the LCD scan, CPU0 expands the finished page into the live buffer in row order. This keeps the intermediate clear operation off the LCD.
+- The [proportional font](src/font.inc) uses two physical pixels per column and four scanlines per row. Digital Rain and the theme and material labels share the same glyphs. The countdown and battery voltage keep their fixed-width digits.
 
 ## Verification
 
-[tests/scenarios.s](tests/scenarios.s) runs on the processor using synthetic time, accelerometer and button samples. It exercises all presets, counter wrap, the closed gate, shake and inversion, gesture boundaries, menu navigation, all seven saver animations, both cores, PSRAM writeback and grain conservation across materials. It also checks all 820 LCD scanout addresses, idle dimming, motion wake and the display fallback without PSRAM. The menu checks step through every row twice, verify that drawing leaves the visible frame unchanged until presentation, and report the longest page copy in microseconds. Keep BOOT released throughout the test. The script translates a failing hexadecimal ID to the decimal number used in the assembly.
+[tests/scenarios.s](tests/scenarios.s) runs on the processor using synthetic time, accelerometer and button samples. It exercises all presets, counter wrap, the closed gate, shake and inversion, gesture boundaries, menu navigation, all seven saver animations, both cores, PSRAM writeback and grain conservation across materials. It also checks all 820 LCD scanout addresses, idle dimming, motion wake and the display fallback without PSRAM. The menu checks step through every row twice, select Digital Rain from Life, verify that both menu and rain frames stay offscreen until presentation, and report the longest page copy in microseconds. Keep BOOT released throughout the test. The script translates a failing hexadecimal ID to the decimal number used in the assembly.
 
 **Diagnostics** shows the current screen's frame rate and per-core work as percentages of frame time, excluding pacing spins and the worker wait. It also displays the last glass particle count, acceleration in milligravity, statically reserved SRAM including stacks, detected PSRAM and battery voltage. The firmware uses no heap. On the test board, Timer reached about 46 fps and Free Play with sand ran at about 32 fps. The display refresh rate is independent of simulation speed.
 

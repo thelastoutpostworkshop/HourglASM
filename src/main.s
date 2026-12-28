@@ -234,14 +234,13 @@ _start:
 present:
     movi    a3, state
     movi    a2, 0
-    l32i    a4, a3, SCREEN
+    l32i    a4, a3, PAGE_PALETTE
+    beqz    a4, 3f
+    j       lcd_page
+3:  l32i    a4, a3, SCREEN
     beqi    a4, 4, 1f
     beqz    a4, 2f
-    l32i    a4, a3, UI_READY
-    bnez    a4, 3f
     ret
-3:  s32i    a2, a3, UI_READY
-    j       lcd_page
 2:  l32i    a4, a3, HIRES
     beqz    a4, 1f
     movi    a3, psram_status
