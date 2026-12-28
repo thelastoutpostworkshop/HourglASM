@@ -88,7 +88,10 @@ motion:
     l32i    a10, a8, FLAT
     bnez    a10, 1f
     movi    a7, 5300
-1:  blt     a6, a7, .Lflat
+1:  l32i    a11, a8, MODE
+    beqz    a11, 2f
+    srli    a7, a7, 2            /* Free Play responds to small inclines. */
+2:  blt     a6, a7, .Lflat
     movi    a10, 0
     s32i    a10, a8, FLAT
     blt     a5, a4, .Lhorizontal
@@ -107,6 +110,8 @@ motion:
     s32i    a10, a8, LEAN
     extui   a7, a3, 31, 1
     s32i    a7, a8, HUD_FLIP
+    l32i    a7, a8, MODE
+    bnez    a7, .Lvertical
     j       new_run
 .Lvertical:
     s32i    a10, a9, REVERSE

@@ -4,8 +4,8 @@
 ENTRY(_start)
 MEMORY
 {
-    iram (rx) : ORIGIN = 0x40380000, LENGTH = 32K
-    dram (rw) : ORIGIN = 0x3fc98000, LENGTH = 240K
+    iram (rx) : ORIGIN = 0x40378000, LENGTH = 24K
+    dram (rw) : ORIGIN = 0x3fc8e000, LENGTH = 294K
 }
 SECTIONS
 {
@@ -23,6 +23,7 @@ SECTIONS
         . = ALIGN(4);
         _bss_end = .;
     } > dram
+    _sram_kib = (SIZEOF(.text) + SIZEOF(.data) + SIZEOF(.bss) + 4096 + 1023) / 1024;
     _stack_top = ORIGIN(dram) + LENGTH(dram);
     ASSERT(_bss_end <= _stack_top - 4096, "Less than 4 KiB of stack")
     ASSERT(ORIGIN(iram) + LENGTH(iram) - 0x6f0000 <= ORIGIN(dram), "IRAM overlaps DRAM")

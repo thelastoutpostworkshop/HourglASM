@@ -4,8 +4,6 @@
 .include "layout.inc"
 .section .bss
 .balign 4
-.global speeds
-speeds: .space CELLS
 .section .rodata
 .Lfriction: .byte 1, 0, 3, 1, 0, 3  /* theme-specific resistance to sliding */
 .section .text

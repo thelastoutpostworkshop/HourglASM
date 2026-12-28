@@ -1,8 +1,13 @@
 /* RAM-only firmware checks. No test data is present in a normal build.
- * Run after BSS initialization and before reading any physical buttons.
+ * Run after BSS initialization. Keep BOOT released for idle detection.
  * A failed check immediately returns its ID in a2. Zero means success.
  */
 .include "layout.inc"
+.equ FINE_GRAINS, 4 * GRAIN_COUNT
+.equ SAVERS, 7
+/* The last 64 KiB page is test scratch. Keep internal RAM available for
+ * the two scanout buffers. Every use follows the PSRAM check. */
+.equ .Loriginal, 0x3cff0000
 
 .section .rodata
 .balign 4
@@ -12,7 +17,9 @@
 /* Debounced press/release samples. Each record is ms since the beginning
  * of this test, raw pressed value and expected event. The first short
  * press straddles the 32-bit clock wrap during the double-click window. */
+.set sample_count, 0
 .macro sample ms, pressed, event=0
+    .set sample_count, sample_count + 1
     .short \ms
     .byte \pressed, \event
 .endm
@@ -37,20 +44,26 @@
     sample 1000, 0
     sample 1020, 0, 2            /* Duration */
     sample 1500, 0               /* No delayed single press */
-    sample 1600, 1
-    sample 1620, 1
-    sample 2400, 1
-    sample 2460, 0
-    sample 2480, 0, 3            /* Pause */
-    sample 2900, 0
-    sample 3000, 1
-    sample 3020, 1
-    sample 4000, 1
-    sample 5700, 1
-    sample 5800, 0
-    sample 5820, 0, 4            /* Sleep request, without actually sleeping */
-    sample 6300, 0
+    /* Two consecutive readings establish each edge. Duration runs from
+     * the second press sample to the second release sample. */
+    .macro hold start, duration, event
+        sample (\start - 20), 1
+        sample \start, 1
+        sample (\start + \duration - 20), 0
+        sample (\start + \duration), 0, \event
+    .endm
+    hold     1620,  699, 0
+    sample   2668, 0              /* Still pending at 349 ms. */
+    sample   2669, 0, 1           /* Single at exactly 350 ms. */
+    hold     3000,  700, 3
+    hold     4000, 1449, 3
+    hold     6000, 1450, 5
+    hold     8000, 2499, 5
+    hold    11000, 2500, 4        /* Recognize sleep without entering it. */
 .Lbuttons_end:
+.if sample_count > 46
+    .error "Button IDs overlap the saver checks"
+.endif
 
 .section .text
 /* Assertions clobber a2, a10, a11. Timer IDs add 16 * preset index.
@@ -77,6 +90,29 @@
     call0   timer_update
 .endm
 
+.macro event code
+    movi    a2, \code
+    call0   ui_event
+.endm
+.macro tilt x
+    put AX, \x
+    event 0
+.endm
+.macro present_frame
+    call0   render_submit
+    call0   render_wait
+    call0   present
+.endm
+.macro require_word addr, value, id
+    movi    a2, \addr
+    l32i    a3, a2, 0
+    movi    a4, \value
+    beq     a3, a4, 1f
+    movi    a2, \id
+    j       .Lreturn
+1:
+.endm
+
 .global run_checks
 .type run_checks, @function
 .balign 4
@@ -89,7 +125,32 @@ run_checks:
     s32i    a15, a1, 16
     movi    a12, state
 
-    /* Gesture failure IDs start at 160 and advance by one per sample. */
+    /* Require the board's mapped-memory boot test, then exercise both
+     * bounds checks and a valid writeback spanning two cache lines. */
+    require_word psram_status, 1, 143
+    movi    a2, EXT_GRID
+    movi    a3, 0
+    call0   psram_writeback
+    beqz    a2, 1f
+    movi    a2, 144
+    j       .Lreturn
+1:  movi    a2, 0x3cfffffc
+    movi    a3, 5
+    call0   psram_writeback
+    beqz    a2, 1f
+    movi    a2, 145
+    j       .Lreturn
+1:  movi    a2, .Loriginal + 28
+    movi    a3, 8
+    call0   psram_writeback
+    bnez    a2, 1f
+    movi    a2, 146
+    j       .Lreturn
+
+    /* Gesture IDs 160..205 advance by one per sample. */
+1:  put MODE, 0
+    put SCREEN, 0
+    put MATERIAL, 0
     movi    a13, .Lbuttons
     movi    a14, .Lbuttons_end
     movi    a15, 160
@@ -387,11 +448,234 @@ run_checks:
     call0   render_wait
     expect UPPER, 0, 140
     expect TOTAL, GRAIN_COUNT, 141
-    movi    a3, core_status
-    l32i    a3, a3, 0
-    movi    a2, 142
-    beqz    a3, .Lreturn
+    require_word core_status, 1, 142
+
+    /* Opening the menu must stop a running timer. A pre-existing tilt is
+     * ignored until the device returns to centre. Test both boundaries,
+     * hysteresis between them and exactly one step per excursion. */
+    put CURSOR, 0
+    put ORIENT, COLS
+    put HUD_FLIP, 0
+    put PALETTE, (THEME_COUNT - 1)
+    event 5
+    expect SCREEN, 1, 147
+    l32i    a14, a12, LAST_TICK
+    advance (2000*TICKS_MS)
+    expect TIME_MS, 0, 148
+    tilt 12000
+    expect CURSOR, 0, 149
+    tilt 0
+    tilt -5599
+    expect CURSOR, 0, 150
+    tilt -5600
+    expect CURSOR, (MENU_COUNT - 1), 151
+    tilt -12000
+    expect CURSOR, (MENU_COUNT - 1), 152
+    tilt 2300
+    tilt 12000
+    expect CURSOR, (MENU_COUNT - 1), 153
+    tilt 2299
+    tilt 5600
+    expect CURSOR, 0, 154
+    event 1                       /* Select Free Play, deferred until close. */
+    expect MODE, 1, 155
+    expect RESTART, 1, 156
+    expect HIRES, 0, 157
+    present_frame
+    movi    a13, 8
+.Lnext_menu:
+    event 2
+    addi    a13, a13, -1
+    bnez    a13, .Lnext_menu
+    expect CURSOR, 8, 158
+    event 1
+    expect SCREEN, 4, 159
+
+    /* Draw through the worker on every frame. Compare two complete
+     * images so a blank, stale or frozen saver fails with 206 + its ID.
+     * Life advances every eighth frame. The other scenes move sooner. */
+    movi    a13, 0
+.Lsaver:
+    s32i    a13, a12, SAVER_ID
+    present_frame
+    call0   .Lfingerprint
+    mov     a14, a2
+    movi    a15, 4
+    bnei    a13, 6, .Lanimate
+    movi    a15, 8
+.Lanimate:
+    present_frame
+    addi    a15, a15, -1
+    bnez    a15, .Lanimate
+    call0   .Lfingerprint
+    bne     a2, a14, 1f
+    movi    a2, 206
+    add     a2, a2, a13
+    j       .Lreturn
+1:  addi    a13, a13, 1
+    blti    a13, SAVERS, .Lsaver
+
+    event 1                       /* Leave preview. Open Stats and About. */
+    expect SCREEN, 1, 213
+    expect PREVIEW, 0, 214
+    event 2
+    event 1
+    expect SCREEN, 2, 215
+    present_frame
+    event 1
+    event 2
+    event 1
+    expect SCREEN, 3, 216
+    present_frame
+    event 1
+    event 2
+    event 1                       /* Exit applies one pending restart. */
+    expect SCREEN, 0, 217
+    expect RESTART, 0, 218
+    expect HIRES, 1, 219
+    put AX, 0
+    movi    a2, pixels2 + (MID+50)*640 + 320
+    movi    a3, 0xdeadbeef
+    s32i    a3, a2, 0
+    memw
+    present_frame
+    expect TOTAL, FINE_GRAINS, 220
+    expect UPPER, FINE_GRAINS, 221
+    l32i    a14, a12, LAST_TICK
+    advance (10000*TICKS_MS)
+    expect TIME_MS, 0, 222
+    put MATERIAL, (MAT_COUNT - 1)
+    event 2
+    expect MATERIAL, 0, 223
+    event 1
+    expect PALETTE, 0, 224
+    event 3
+    expect PAUSED, 1, 225
+    event 3
+    expect PAUSED, 0, 226
+    movi    a2, pixels2 + (MID+50)*640 + 320
+    l32i    a2, a2, 0
+    movi    a3, 0xdeadbeef
+    bne     a2, a3, 1f
+    movi    a2, 227
+    j       .Lreturn
+
+    /* A sustained flip in Free Play rotates gravity and leaves the pile
+     * untouched. No fine_step has happened since the initial fill. */
+1:  put AY, -16384
+    movi    a13, 12
+.Lfree_turn:
+    call0   motion
+    addi    a13, a13, -1
+    bnez    a13, .Lfree_turn
+    expect ORIENT, -COLS, 242
+    present_frame
+    expect UPPER, FINE_GRAINS, 243
+
+    /* Each material starts with the same full chamber. Give it one
+     * impulse and three advancing frames with a vertical gravity vector.
+     * Check for any movement and count all grains in the rendered grid. */
+    put ORIENT, COLS
+    put HUD_FLIP, 0
+    put FLAT, 0
+    put LEAN, 0
+    put AY, 16384
+    movi    a13, 0
+.Lmaterial:
+    s32i    a13, a12, MATERIAL
+    call0   new_run
+    put FRAME, 42
+    put SHAKE, 1
+    movi    a14, 0
+    movi    a15, 3
+.Lfree_step:
+    call0   fine_step
+    or      a14, a14, a2
+    l32i    a2, a12, FRAME
+    addi    a2, a2, 1
+    s32i    a2, a12, FRAME
+    put SHAKE, 0
+    addi    a15, a15, -1
+    bnez    a15, .Lfree_step
+    bnez    a14, 1f
+    movi    a2, 228               /* 228..234 no movement */
+    j       .Lmaterial_error
+1:  present_frame
+    expect TOTAL, FINE_GRAINS, 235, .Lmaterial_error
+    addi    a13, a13, 1
+    blti    a13, MAT_COUNT, .Lmaterial
+    require_word core_status, 1, 244
+    require_word psram_status, 1, 245
+
+    /* Regression for PSRAM starvation of LCD DMA. Every quartet must
+     * reference the two internal planes, even at the last scan line. */
+    movi    a3, lcd_descriptors
+    movi    a4, pixels
+    movi    a5, pixels2
+    movi    a6, ROWS
+    movi    a7, 640
+    movi    a2, 246
+1:  l32i    a8, a3, 4
+    bne     a8, a4, .Lreturn
+    l32i    a8, a3, 16
+    bne     a8, a4, .Lreturn
+    l32i    a8, a3, 28
+    bne     a8, a5, .Lreturn
+    l32i    a8, a3, 40
+    bne     a8, a5, .Lreturn
+    add     a4, a4, a7
+    add     a5, a5, a7
+    addi    a3, a3, 48
+    addi    a6, a6, -1
+    bnez    a6, 1b
+
+    /* Inject inactivity and a wake movement without waiting 30 seconds. */
+    put ACTIVITY, 0
+    put AUTO_DIM, 1
+    put TIMEOUT, 2
+    put IDLE_MS, 12000
+    call0   ticks
+    s32i    a2, a12, LAST_IDLE
+    call0   controls
+    expect DIMMED, 1, 247
+    expect SCREEN, 0, 248
+    put IDLE_MS, 30000
+    call0   controls
+    expect SCREEN, 4, 249
+    present_frame
+    require_word lcd_descriptors+28, pixels, 250
+    put ACTIVITY, 1
+    call0   controls
+    expect SCREEN, 0, 251
+    expect DIMMED, 0, 252
+    present_frame
+    expect TOTAL, FINE_GRAINS, 253
+
+    /* Force the fallback and check that reusing plane two as a lattice
+     * still works. Return to Timer before restoring the capability bit. */
+    put SCREEN, 1
+    present_frame
+    movi    a3, psram_status
+    movi    a4, 0
+    s32i    a4, a3, 0
+    put SCREEN, 0
+    call0   new_run
+    call0   fine_step
+    present_frame
+    expect TOTAL, FINE_GRAINS, 254
+    put MODE, 0
+    call0   new_run
+    movi    a3, psram_status
+    movi    a4, 1
+    s32i    a4, a3, 0
+    put ACTIVITY, 0
+    put IDLE_MS, 300000
+    call0   controls
+    expect SCREEN, 0, 255
     movi    a2, 0
+    j       .Lreturn
+.Lmaterial_error:
+    add     a2, a2, a13           /* 235..241 lost or duplicated grains */
 .Lreturn:
     l32i    a15, a1, 16
     l32i    a14, a1, 12
@@ -402,7 +686,17 @@ run_checks:
     ret
 .size run_checks, . - run_checks
 
-.section .bss
+
+/* A position-sensitive rolling checksum over every RGB565 pair. */
 .balign 4
-.Loriginal:
-    .space MID * COLS
+.Lfingerprint:
+    movi    a2, 0x811c9dc5
+    movi    a3, pixels
+    movi    a4, pixels + CELLS * 8
+    movi    a5, 0x01000193
+1:  l32i    a6, a3, 0
+    xor     a2, a2, a6
+    mull    a2, a2, a5
+    addi    a3, a3, 4
+    bltu    a3, a4, 1b
+    ret

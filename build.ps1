@@ -4,11 +4,13 @@ param(
     [string] $Port,
     [switch] $Flash,
     [switch] $Check,
+    [switch] $InstallImage,
     [string] $ToolchainBin = $env:XTENSA_BIN,
     [string] $EspTool = "esptool"
 )
 $ErrorActionPreference = "Stop"
 if ($Flash -and (!$Port -or $Check)) { throw "Use -Flash with -Port only. Checks run in RAM." }
+if ($InstallImage -and ($Port -or $Check -or $Flash)) { throw "Use -InstallImage alone." }
 $prefix = "xtensa-esp32s3-elf-"
 if (!$ToolchainBin) {
     $as = Get-Command "$($prefix)as" -ErrorAction SilentlyContinue
@@ -44,6 +46,10 @@ try {
     $files = @(Get-ChildItem src -Filter *.s -File | Sort-Object Name)
     $options = @("--text-section-literals", "--fatal-warnings", "-I", "src")
     $target = "hourglasm"
+    if ($InstallImage -or $Flash) {
+        $target = "hourglasm-flash"
+        $options += @("--defsym", "PERSIST=1")
+    }
     if ($Check) {
         $files += Get-Item tests/scenarios.s
         $options += @("--defsym", "CHECK=1")
@@ -61,8 +67,10 @@ try {
     Invoke-CheckedTool "$($tools)size" @($elf)
     Invoke-CheckedTool $EspTool @("--chip", "esp32s3", "elf2image",
         "--flash-mode", "dio", "--flash-freq", "40m", "--flash-size", "16MB", "-o", $image, $elf)
+    $bytes = (Get-Item $image).Length
+    Write-Output "$image is $bytes bytes"
+    if ($bytes -gt 0x10000) { throw "Image exceeds the reserved 64 KiB boot area." }
     if ($Flash) {
-        if ((Get-Item $image).Length -gt 0x8000) { throw "Image exceeds the reserved boot area." }
         Invoke-CheckedTool $EspTool @("--chip", "esp32s3", "--port", $Port,
             "write-flash", "0x0", $image)
     } elseif ($Port) {
@@ -71,9 +79,9 @@ try {
         if ($Check) {
             $serial = [System.IO.Ports.SerialPort]::new($Port, 115200)
             try {
-                $serial.ReadTimeout = 5000
+                $serial.ReadTimeout = 14000
                 $serial.Open()
-                $deadline = [DateTime]::UtcNow.AddSeconds(12)
+                $deadline = [DateTime]::UtcNow.AddSeconds(18)
                 do {
                     $line = $serial.ReadLine().Trim()
                     if ([DateTime]::UtcNow -gt $deadline) { throw "No test result from $Port" }

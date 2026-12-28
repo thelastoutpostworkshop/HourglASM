@@ -1,11 +1,12 @@
-/* ESP32-S3 APP CPU renderer. Code and data live entirely in internal RAM.
- * No cache setup, interrupts or ROM function calls are needed on CPU1.
+/* ESP32-S3 APP CPU renderer. Both scanout planes stay in internal
+ * RAM. The worker reads Free Play state via the shared D-cache.
  *
  * One request can be outstanding. CPU0 publishes an immutable lattice and
  * UI state, then samples the IMU while CPU1 draws. Wait before changing
  * either input or reading the counts produced by draw. MEMW on both sides
  * orders the payload relative to the aligned, shared request word.
  */
+.include "layout.inc"
 .equ CORE_CTRL,   0x600c0000      /* SYSTEM_CORE_1_CONTROL_0 and _1 */
 .equ RTC_CNTL,    0x60008000
 .equ CLOCK,       2
@@ -161,7 +162,12 @@ cores_resume:
     l32i    a2, a12, 0
     bnei    a2, DRAW_JOB, .Lidle
     memw
+    rsr.ccount a14
     call0   draw
+    rsr.ccount a3
+    sub     a3, a3, a14
+    movi    a2, state
+    s32i    a3, a2, WORK1
     l32i    a2, a13, 0
     addi    a2, a2, 1
     s32i    a2, a13, 0

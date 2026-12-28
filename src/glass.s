@@ -6,9 +6,14 @@
 .balign 64
 .global pixels
 pixels: .space CELLS * 8
-.global cells
-cells:  .space CELLS
-.Llight:   .space CELLS
+/* The second internal plane doubles as working memory during Timer
+ * and in the reduced display mode on boards without external memory.
+ * Free Play moves simulation state to PSRAM before enabling this plane. */
+.global pixels2, cells, speeds
+pixels2:
+cells:  .space CELLS * 2            /* outline, then lighting */
+speeds: .space FINE_SIZE
+        .space CELLS * 8 - CELLS * 2 - FINE_SIZE
 .balign 4
 .Llit:     .space 1024
 .Lphase:   .space 4
@@ -276,7 +281,22 @@ glass_init:
 .global draw
 .balign 4
 draw:
-    addi    a1, a1, -16
+    movi    a2, state
+    movi    a4, pixels
+    s32i    a4, a2, CANVAS
+    l32i    a3, a2, SCREEN
+    beqz    a3, 1f
+    bnei    a3, 4, 2f
+    j       saver_draw
+2:  j       ui_draw
+1:  l32i    a3, a2, HIRES
+    beqz    a3, 2f
+    movi    a4, psram_status
+    l32i    a4, a4, 0
+    beqz    a4, 2f
+    movi    a4, EXT_CANVAS
+    s32i    a4, a2, CANVAS
+2:  addi    a1, a1, -16
     s32i    a0, a1, 0
     s32i    a12, a1, 4
     s32i    a13, a1, 8
@@ -292,11 +312,14 @@ draw:
     j       .Lready
 1:  call0   .Lglow
 .Lready:
-    movi    a2, cells
-    movi    a3, pixels
-    movi    a4, .Llight
-    movi    a6, cells + CELLS
-    movi    a7, cells + MID * COLS
+    movi    a6, state
+    l32i    a2, a6, BACKDROP
+    l32i    a3, a6, CANVAS
+    movi    a4, CELLS
+    add     a4, a4, a2
+    mov     a6, a4
+    movi    a7, MID * COLS
+    add     a7, a7, a2
     movi    a8, 0
     movi    a9, 0
     movi    a12, 0
@@ -321,10 +344,21 @@ draw:
     movi    a2, state
     s32i    a8, a2, TOTAL
     s32i    a9, a2, UPPER
-    call0   .Lstars
+    call0   effects_draw
+    movi    a2, state
+    l32i    a2, a2, HIRES
+    bnez    a2, 1f
     call0   .Lglitter
     mov     a2, a5
     call0   draw_hud
+    call0   gesture_draw
+    j       2f
+1:  mov     a12, a5
+    call0   free_hud
+    call0   gesture_draw
+    mov     a2, a12
+    call0   fine_draw
+2:
     l32i    a13, a1, 8
     l32i    a12, a1, 4
     l32i    a0, a1, 0
@@ -374,43 +408,3 @@ draw:
     s32i    a7, a9, 0
     s32i    a7, a3, 8
 4:  ret
-
-/* A stable star field behind the Cosmic glass. Small groups of stars
- * brighten slowly. Draw directly to the framebuffer, never into cells. */
-.balign 4
-.Lstars:
-    movi    a2, state
-    l32i    a3, a2, PALETTE
-    bnei    a3, 4, .Lstars_done
-    l32i    a6, a2, FRAME
-    srli    a6, a6, 4
-    movi    a2, 0x15b94a37
-    movi    a3, 126
-    movi    a4, cells
-    movi    a7, pixels
-    movi    a8, 1664525
-    movi    a9, 1013904223
-.Lstar:
-    mull    a2, a2, a8
-    add     a2, a2, a9
-    extui   a10, a2, 18, 14
-    add     a11, a10, a4
-    l8ui    a11, a11, 0
-    beqz    a11, 1f
-    addi    a11, a11, -90
-    bnez    a11, 2f
-1:  addx8   a10, a10, a7
-    add     a11, a2, a6
-    extui   a11, a11, 0, 4
-    beqz    a11, 3f
-    l32i    a11, a5, 115 * 8
-    s16i    a11, a10, 2
-    s16i    a11, a10, 4
-    j       2f
-3:  l32i    a11, a5, 117 * 8
-    s32i    a11, a10, 0
-    s32i    a11, a10, 4
-2:  addi    a3, a3, -1
-    bnez    a3, .Lstar
-.Lstars_done:
-    ret

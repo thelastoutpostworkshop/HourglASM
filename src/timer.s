@@ -34,7 +34,14 @@ new_run:
 4:  addi    a2, a2, 1
     addi    a3, a3, -1
     bltu    a2, a3, 2b
-3:  l32i    a0, a1, 0
+3:  movi    a2, state
+    movi    a3, cells
+    s32i    a3, a2, BACKDROP
+    l32i    a3, a2, MODE
+    s32i    a3, a2, HIRES
+    beqz    a3, 4f
+    call0   fine_init
+4:  l32i    a0, a1, 0
     addi    a1, a1, 16
     j       timer_reset
     /* Automatic tabletop reversal keeps the settled pile. */
@@ -67,6 +74,10 @@ timer_update:
     movi    a8, state
     l32i    a3, a8, LAST_TICK
     s32i    a2, a8, LAST_TICK
+    l32i    a4, a8, MODE
+    bnez    a4, .Lexit
+    l32i    a4, a8, SCREEN
+    bnez    a4, .Lexit
     l32i    a4, a8, PAUSED
     bnez    a4, .Lexit
     sub     a2, a2, a3
@@ -97,6 +108,8 @@ timer_update:
     bnez    a4, .Lexit
     movi    a3, 1
     s32i    a3, a8, FINISHED
+    movi    a3, 0
+    s32i    a3, a8, IDLE_MS
 .Lexit:
     ret
 

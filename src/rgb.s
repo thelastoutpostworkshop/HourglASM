@@ -2,7 +2,7 @@
  *
  * The caller prepares pixels in DMA-accessible DRAM and wakes the ST7701.
  * This routine owns LCD_CAM and resets GDMA before using TX channel 0.
- * No ISR, PSRAM, or CPU copies are required to keep refreshing the panel.
+ * No ISR or CPU copies are required to keep refreshing the panel.
  *
  * Register layout: ESP-IDF v5.5.1 components/soc/esp32s3/register/soc/
  * Timing conventions: components/hal/esp32s3/include/hal/lcd_ll.h
@@ -69,6 +69,9 @@
 
     .section .bss
     .balign 16
+    .ifdef CHECK
+    .global lcd_descriptors
+    .endif
     .type lcd_descriptors, @object
 lcd_descriptors:
     .space DESC_SIZE * HEIGHT
@@ -250,3 +253,24 @@ lcd_start:
     memw
     ret
     .size lcd_start, . - lcd_start
+
+/* a2=1 selects two pairs of rows per logical line. Every DMA descriptor
+ * and every scanout row lives in internal SRAM, including in Free Play. */
+.include "layout.inc"
+.global lcd_planes
+.balign 4
+lcd_planes:
+    movi    a3, pixels
+    movi    a4, pixels2
+    movnez  a3, a4, a2
+    movi    a4, lcd_descriptors
+    movi    a5, ROWS
+    movi    a6, STRIDE
+1:  s32i    a3, a4, 28
+    s32i    a3, a4, 40
+    add     a3, a3, a6
+    addi    a4, a4, DESC_SIZE * REPEATS
+    addi    a5, a5, -1
+    bnez    a5, 1b
+    memw
+    ret
