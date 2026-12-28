@@ -1,125 +1,149 @@
-/* Entered directly by the ESP32-S3 download ROM. All functions use call0.
- * a1 is the stack, a2..a11 are scratch, a12..a15 are callee-saved. */
+/* The ROM loads these same IRAM and DRAM segments from USB or flash.
+ * call0 ABI: a1 stack, a2..a11 scratch, a12..a15 callee-saved. */
 .include "layout.inc"
 .section .text
 .global _start
-.align 4
+.balign 4
 _start:
-    rsil    a2, 15                  /* No interrupt vectors installed. */
-    movi    a1, _stack_top
+    movi    a2, 15
+    wsr.ps  a2
+    rsync
+    movi    a1, _stack_top - 16
+    /* Take over from the ROM's flash boot timeout. These volatile RTC
+     * settings are already applied by esptool during a USB download. */
+    movi    a2, 0x60008000
+    movi    a3, 0x50d83aa1
+    movi    a4, 0
+    s32i    a3, a2, 0xb0
+    memw
+    s32i    a4, a2, 0x98
+    memw
+    s32i    a4, a2, 0xb0
+    movi    a3, 0x8f1d312a
+    s32i    a3, a2, 0xb8
+    memw
+    l32i    a3, a2, 0xb4
+    movi    a5, 1 << 31
+    or      a3, a3, a5
+    s32i    a3, a2, 0xb4
+    memw
+    s32i    a4, a2, 0xb8
+    memw
+
+    /* TG0 has its own flash-boot timeout, independent of RTC WDT.
+     * The ROM already loaded both segments. Clear just FLASHBOOT_MOD_EN
+     * and restore write protection, as in IDF bootloader_config_wdt. */
+    movi    a2, 0x6001f000
+    movi    a3, 0x50d83aa1
+    s32i    a3, a2, 0x64
+    memw
+    l32i    a3, a2, 0x48
+    movi    a5, ~(1 << 14)
+    and     a3, a3, a5
+    s32i    a3, a2, 0x48
+    memw
+    s32i    a4, a2, 0x64
+    memw
     movi    a2, _bss_start
     movi    a3, _bss_end
-    movi    a4, 0
 .Lclear:
     s32i    a4, a2, 0
     addi    a2, a2, 4
     bltu    a2, a3, .Lclear
-
     movi    a12, state
     call0   panel_init
     call0   imu_init
     s32i    a2, a12, IMU_ID
-    call0   glass_init
-    call0   draw
+    call0   power_init
+    call0   battery_read
+    s32i    a2, a12, BATTERY
+    call0   cores_init
+    movi    a2, COLS
+    s32i    a2, a12, ORIENT
+    movi    a2, 1
+    s32i    a2, a12, PRESET
+    call0   new_run
+    call0   render_submit
+    call0   render_wait
     call0   lcd_start
     movi    a2, 70
     call0   delay_ms
     call0   backlight_on
-
-    movi    a13, COLS               /* Last vertical gravity, initially down */
-    movi    a14, 0                  /* Quiet ticks in tabletop mode */
+.ifdef CHECK
+    call0   run_checks
+    mov     a13, a2
+.Lchecks:
+    mov     a2, a13
+    call0   report_check
+    movi    a2, 400
+    call0   delay_ms
+    j       .Lchecks
+.endif
+    call0   timer_reset
 .Lloop:
     call0   ticks
     mov     a15, a2
-    call0   check_button
-    call0   imu_read
-    s32i    a2, a12, AX
-    s32i    a3, a12, AY
-    s32i    a4, a12, AZ
-    /* The QMI8658 reports 16384 counts/g. USB-C down is portrait.
-     * Ignore shallow inclines to keep the desk demo useful. */
-    abs     a4, a2
-    abs     a5, a3
-    max     a6, a4, a5
-    movi    a7, 6554
-    blt     a6, a7, .Lflat
-    movi    a14, 0
-    blt     a5, a4, .Lhorizontal
-    movi    a13, COLS
-    bgez    a3, 1f
-    neg     a13, a13
-1:  mov     a3, a2
-    mov     a2, a13
-    j       .Llean
-.Lhorizontal:
-    srai    a2, a2, 31
-    movi    a7, 1
-    or      a2, a2, a7
-.Llean:
-    /* Approximate the angle by mixing diagonal and straight ticks.
-     * Phase advances by 5 mod 8 to distribute diagonal moves. */
-    l32i    a7, a12, FRAME
-    addx4   a7, a7, a7
-    extui   a7, a7, 0, 3
-    addi    a7, a7, 1
-    mull    a7, a7, a6
-    abs     a8, a3
-    slli    a8, a8, 3
-    blt     a8, a7, .Lneutral
-    srai    a3, a3, 31
-    movi    a7, 1
-    or      a3, a3, a7
-    j       .Lstep
-.Lflat:
-    /* An absent sensor also selects this mode. Reverse after settling. */
-    addi    a14, a14, 1
-    movi    a7, 80
-    blt     a14, a7, 1f
-    neg     a13, a13
-    movi    a14, 0
-1:  mov     a2, a13
-.Lneutral:
-    movi    a3, 0
-.Lstep:
-    call0   sand_step
-    movi    a3, 0
-    movnez  a14, a3, a2
-    call0   draw
-    l32i    a2, a12, FRAME
-    addi    a2, a2, 1
-    s32i    a2, a12, FRAME
+    call0   controls
+    call0   ticks
+    call0   timer_update
+    l32i    a2, a12, PAUSED
+    bnez    a2, .Lrender
+    call0   motion
+    l32i    a2, a12, SHAKE
+    beqz    a2, .Lfall
     addi    a2, a2, -1
-    extui   a2, a2, 0, 5
+    s32i    a2, a12, SHAKE
+    call0   scatter
+.Lfall:
+    l32i    a2, a12, FLOW
+    l32i    a3, a12, LEAN
+    call0   sand_step
+    s32i    a2, a12, CHANGED
+    /* The 30 s preset occasionally needs a second pair of grains when
+     * a frame runs long. Bound the catch-up work to one extra sweep. */
+    l32i    a2, a12, TARGET
+    l32i    a3, a12, RELEASED
+    sub     a2, a2, a3
+    blti    a2, 2, .Lrender
+    l32i    a2, a12, FLOW
+    abs     a3, a2
+    beqi    a3, 1, .Lrender
+    movi    a3, 0
+    call0   sand_step
+    l32i    a3, a12, CHANGED
+    add     a2, a2, a3
+    s32i    a2, a12, CHANGED
+.Lrender:
+    /* CPU1 owns the framebuffer until the fence. Sample the next
+     * accelerometer reading on CPU0 while the current frame is drawn. */
+    call0   render_submit
+    call0   imu_read
+    mov     a13, a2
+    mov     a14, a3
+    s32i    a4, a1, 0
+    call0   render_wait
+    l32i    a4, a1, 0
+    s32i    a13, a12, AX
+    s32i    a14, a12, AY
+    s32i    a4, a12, AZ
+    l32i    a2, a12, FRAME
+    addi    a3, a2, 1
+    s32i    a3, a12, FRAME
+    extui   a3, a2, 0, 7
+    bnez    a3, 1f
+    call0   battery_read
+    s32i    a2, a12, BATTERY
+    l32i    a2, a12, FRAME
+    addi    a2, a2, -1
+1:  extui   a2, a2, 0, 4
     bnez    a2, .Lwait
     call0   report
 .Lwait:
-    /* Match the nominal 386 x 900 scan period at 16 MHz. The neck lets
-     * one grain per tick through on average, about 60 s for 2764 grains. */
-    movi    a4, 386 * 900
+    movi    a4, 386 * 900         /* minimum interval = one LCD scan */
 1:  call0   ticks
     sub     a2, a2, a15
     bltu    a2, a4, 1b
     j       .Lloop
-
-/* Two consecutive low samples after a high select the next palette. */
-.balign 4
-check_button:
-    movi    a2, 0x60004000
-    l32i    a2, a2, 0x3c
-    extui   a2, a2, 0, 1
-    movi    a3, .Lhistory
-    l8ui    a4, a3, 0
-    addx2   a4, a4, a2
-    extui   a4, a4, 0, 3
-    s8i     a4, a3, 0
-    bnei    a4, 4, 1f
-    movi    a2, state
-    l32i    a3, a2, PALETTE
-    addi    a3, a3, 1
-    bnei    a3, 3, 2f
-    movi    a3, 0
-2:  s32i    a3, a2, PALETTE
-1:  ret
 
 /* SYSTIMER unit 0, 16 ticks/us on ESP32-S3. Unsigned subtraction wraps. */
 .global ticks
@@ -152,4 +176,3 @@ delay_ms:
 .align 4
 .global state
 state: .space STATE_SIZE
-.Lhistory: .space 1

@@ -2,10 +2,13 @@
 [CmdletBinding()]
 param(
     [string] $Port,
+    [switch] $Flash,
+    [switch] $Check,
     [string] $ToolchainBin = $env:XTENSA_BIN,
     [string] $EspTool = "esptool"
 )
 $ErrorActionPreference = "Stop"
+if ($Flash -and (!$Port -or $Check)) { throw "Use -Flash with -Port only. Checks run in RAM." }
 $prefix = "xtensa-esp32s3-elf-"
 if (!$ToolchainBin) {
     $as = Get-Command "$($prefix)as" -ErrorAction SilentlyContinue
@@ -38,21 +41,50 @@ try {
     New-Item -ItemType Directory -Path build -Force | Out-Null
     $tools = Join-Path $ToolchainBin $prefix
     $objects = @()
-    foreach ($file in (Get-ChildItem src -Filter *.s -File | Sort-Object Name)) {
+    $files = @(Get-ChildItem src -Filter *.s -File | Sort-Object Name)
+    $options = @("--text-section-literals", "--fatal-warnings", "-I", "src")
+    $target = "hourglasm"
+    if ($Check) {
+        $files += Get-Item tests/scenarios.s
+        $options += @("--defsym", "CHECK=1")
+        $target = "checks"
+    }
+    foreach ($file in $files) {
         $object = "build/$($file.BaseName).o"
-        Invoke-CheckedTool "$($tools)as" @("--text-section-literals", "--fatal-warnings",
-            "-I", "src", "-o", $object, "src/$($file.Name)")
+        Invoke-CheckedTool "$($tools)as" ($options + @("-o", $object, $file.FullName))
         $objects += $object
     }
-    $elf = "build/hourglasm.elf"
-    $image = "build/hourglasm.bin"
-    Invoke-CheckedTool "$($tools)ld" (@("-T", "ram.ld", "-Map=build/hourglasm.map",
+    $elf = "build/$target.elf"
+    $image = "build/$target.bin"
+    Invoke-CheckedTool "$($tools)ld" (@("-T", "ram.ld", "-Map=build/$target.map",
         "-o", $elf) + $objects)
     Invoke-CheckedTool "$($tools)size" @($elf)
-    Invoke-CheckedTool $EspTool @("--chip", "esp32s3", "elf2image", "-o", $image, $elf)
-    if ($Port) {
+    Invoke-CheckedTool $EspTool @("--chip", "esp32s3", "elf2image",
+        "--flash-mode", "dio", "--flash-freq", "40m", "--flash-size", "16MB", "-o", $image, $elf)
+    if ($Flash) {
+        if ((Get-Item $image).Length -gt 0x8000) { throw "Image exceeds the reserved boot area." }
+        Invoke-CheckedTool $EspTool @("--chip", "esp32s3", "--port", $Port,
+            "write-flash", "0x0", $image)
+    } elseif ($Port) {
         Invoke-CheckedTool $EspTool @("--chip", "esp32s3", "--port", $Port, "--no-stub",
             "load-ram", $image)
+        if ($Check) {
+            $serial = [System.IO.Ports.SerialPort]::new($Port, 115200)
+            try {
+                $serial.ReadTimeout = 5000
+                $serial.Open()
+                $deadline = [DateTime]::UtcNow.AddSeconds(12)
+                do {
+                    $line = $serial.ReadLine().Trim()
+                    if ([DateTime]::UtcNow -gt $deadline) { throw "No test result from $Port" }
+                } until ($line -match '^CHECK id=([0-9A-F]{2})$')
+                $id = [Convert]::ToInt32($Matches[1], 16)
+                if ($id -ne 0) { throw "HourglASM check $id failed. See tests/scenarios.s." }
+                Write-Output "Checks passed on $Port. Press RST to boot from flash."
+            } finally {
+                $serial.Dispose()
+            }
+        }
     }
 } finally {
     Pop-Location

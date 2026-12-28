@@ -1,4 +1,4 @@
-/* ESP32-S3, executed by the ROM loader via esptool load-ram.
+/* ESP32-S3, loaded by ROM from flash offset 0 or over USB.
  * The instruction and data buses alias the same SRAM at a 0x6f0000 offset.
  * The ROM's USB/download buffers begin at 0x3fcd7e00. */
 ENTRY(_start)

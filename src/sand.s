@@ -1,16 +1,33 @@
-/* Integer sand physics. Sweep from the floor towards the ceiling so a
- * grain can move at most once per tick. Swapping the two strides makes
- * the same loop work in all four orientations, with no second grid. */
+/* Gravity-aligned sweeps propagate a hole uphill. Every moving grain
+ * lands in a row already visited. A byte per cell carries its speed
+ * (0..4) or a single-frame impact marker for the renderer. */
 .include "layout.inc"
-
+.section .bss
+.balign 4
+.global speeds
+speeds: .space CELLS
+.section .rodata
+.Lfriction: .byte 1, 0, 3, 1, 0, 3  /* theme-specific resistance to sliding */
 .section .text
 .global sand_step
 .balign 4
-/* a2 = downhill offset (+/-COLS, +/-1)
- * a3 = bias toward lower (-1) or higher (+1) transverse coordinates, or 0
- * Returns the number of moved grains in a2. */
+/* a2 is downhill (+/-COLS or +/-1), a3 transverse bias (-1,0,+1).
+ * Return the count moved. The solid outer ring bounds every probe. */
 sand_step:
-    addi    a1, a1, -16
+    addi    a1, a1, -32
+    s32i    a12, a1, 0
+    s32i    a0, a1, 16
+    movi    a12, speeds
+    movi    a9, cells
+    sub     a12, a12, a9
+    movi    a9, state
+    l32i    a10, a9, PALETTE
+    movi    a11, .Lfriction
+    add     a10, a10, a11
+    l8ui    a10, a10, 0
+    s32i    a10, a1, 20
+    l32i    a10, a9, FRAME
+    s32i    a10, a1, 24
     s32i    a13, a1, 4
     s32i    a14, a1, 8
     s32i    a15, a1, 12
@@ -43,27 +60,12 @@ sand_step:
 
 .Lline:
     mov     a7, a13
-    /* Meter both vertical directions at the narrowest row. A staggered
-     * stream leaves visible gaps between grains in the lower chamber. */
-    movi    a10, MID - 1
-    bne     a6, a10, .Lcell
-    movi    a10, state
-    l32i    a10, a10, FRAME
-    extui   a10, a10, 0, 3
-    movi    a9, 0x4d
-    ssr     a10
-    srl     a9, a9
-    bbsi    a9, 0, .Lcell
-    mull    a9, a4, a13             /* Cross the metered row without moving sand. */
-    add     a5, a5, a9
-    j       .Lnext_line
 .Lcell:
     l8ui    a8, a5, 0
     addi    a9, a8, -1
     bgeui   a9, LAST_GRAIN, .Lskip
     add     a9, a5, a2
     beqz    a3, .Lstraight
-    /* A tilted board favours the downhill diagonal. */
     add     a9, a9, a15
     l8ui    a10, a9, 0
     beqz    a10, .Lmove
@@ -71,18 +73,88 @@ sand_step:
 .Lstraight:
     l8ui    a10, a9, 0
     beqz    a10, .Lmove
-    bnez    a3, .Lskip
+    bnez    a3, .Lrest
+    /* Static grains roll off unsupported slopes. Stagger the start of
+     * a slide by grain and position instead of shifting a whole layer. */
+    l32i    a10, a1, 24
+    add     a10, a10, a5
+    add     a10, a10, a8
+    l32i    a11, a1, 20
+    and     a10, a10, a11
+    bnez    a10, .Lrest
     add     a9, a9, a15
     l8ui    a10, a9, 0
     beqz    a10, .Lmove
     sub     a9, a5, a15
     add     a9, a9, a2
     l8ui    a10, a9, 0
-    bnez    a10, .Lskip
+    bnez    a10, .Lrest
 .Lmove:
+    movi    a11, 1
+    abs     a10, a2
+    beqi    a10, 1, .Lfree
+    /* a6 counts down from the floor. For either orientation the floor
+     * has the largest index and the center row has index MID. */
+    movi    a10, MID - 1
+    blt     a10, a6, .Lfree
+    /* On the source side, stay one row per step to respect the gate. */
+    bne     a6, a10, .Lcommit
+    movi    a10, state
+    l32i    a0, a10, RELEASED
+    l32i    a11, a10, TARGET
+    bgeu    a0, a11, .Lrest
+    addi    a0, a0, 1
+    s32i    a0, a10, RELEASED
+    movi    a11, 1
+    j       .Lcommit
+.Lfree:
+    /* A nearly horizontal slant must not advance the timer by allowing
+     * diagonal movement through the neck from the side. */
+    abs     a10, a2
+    bnei    a10, 1, .Laccelerate
+    movi    a10, cells + MID * COLS
+    sub     a10, a9, a10
+    movi    a0, COLS
+    bltu    a10, a0, .Lrest
+    movi    a10, cells + MID * COLS
+    sub     a10, a5, a10
+    bltu    a10, a0, .Lrest
+.Laccelerate:
+    add     a10, a5, a12
+    l8ui    a11, a10, 0
+    extui   a11, a11, 0, 3
+    addi    a11, a11, 1
+    movi    a10, 4
+    min     a11, a11, a10
+    mov     a0, a11
+.Lflight:
+    addi    a0, a0, -1
+    beqz    a0, .Lcommit
+    add     a10, a9, a2
+    l8ui    a10, a10, 0
+    bnez    a10, .Limpact
+    add     a9, a9, a2
+    j       .Lflight
+.Limpact:
+    movi    a11, 0x80
+.Lcommit:
     s8i     a8, a9, 0
+    add     a9, a9, a12
+    s8i     a11, a9, 0
+    movi    a11, 0
     s8i     a11, a5, 0
+    add     a10, a5, a12
+    s8i     a11, a10, 0
     addi    a14, a14, 1
+    j       .Lskip
+.Lrest:
+    add     a10, a5, a12
+    l8ui    a11, a10, 0
+    extui   a11, a11, 0, 3
+    movi    a0, 0
+    blti    a11, 3, 1f
+    movi    a0, 0x80
+1:  s8i     a0, a10, 0
 .Lskip:
     add     a5, a5, a4
     addi    a7, a7, -1
@@ -101,5 +173,73 @@ sand_step:
     l32i    a13, a1, 4
     l32i    a14, a1, 8
     l32i    a15, a1, 12
-    addi    a1, a1, 16
+    l32i    a12, a1, 0
+    l32i    a0, a1, 16
+    addi    a1, a1, 32
+    ret
+
+/* Kick grains in eight directions. Every traced path stops at the
+ * frame and the midpoint, preserving the timer's grain accounting. */
+.section .rodata
+.Lvectors: .byte -81, -80, -79, -1, 1, 79, 80, 81
+.section .text
+.global scatter
+.balign 4
+scatter:
+    movi    a2, state
+    l32i    a2, a2, FRAME
+    movi    a3, 0x9e3779b9
+    add     a2, a2, a3
+    movi    a3, 1700
+    movi    a4, cells
+    movi    a5, cells + MID * COLS
+.Lattempt:
+    movi    a6, 1664525
+    mull    a2, a2, a6
+    movi    a6, 1013904223
+    add     a2, a2, a6
+    extui   a6, a2, 16, 16
+    movi    a7, CELLS
+    mull    a6, a6, a7
+    extui   a6, a6, 16, 16
+    add     a6, a6, a4
+    l8ui    a7, a6, 0
+    addi    a8, a7, -1
+    bgeui   a8, LAST_GRAIN, .Lagain
+    sub     a8, a6, a5
+    movi    a9, COLS
+    bltu    a8, a9, .Lagain
+    extui   a8, a2, 8, 3
+    movi    a9, .Lvectors
+    add     a8, a8, a9
+    l8ui    a8, a8, 0
+    sext    a8, a8, 7
+    extui   a9, a2, 12, 4
+    addi    a9, a9, 4
+    mov     a10, a6
+.Ltrace:
+    add     a10, a10, a8
+    sub     a11, a10, a5
+    movi    a7, COLS
+    bltu    a11, a7, .Lagain
+    l8ui    a11, a10, 0
+    addi    a7, a11, -1
+    bltui   a7, LAST_GRAIN, 1f
+    bnez    a11, .Lagain
+1:  addi    a9, a9, -1
+    bnez    a9, .Ltrace
+    bnez    a11, .Lagain
+    l8ui    a7, a6, 0
+    s8i     a7, a10, 0
+    s8i     a11, a6, 0
+    movi    a9, speeds
+    sub     a9, a9, a4
+    add     a6, a6, a9
+    s8i     a11, a6, 0
+    add     a10, a10, a9
+    movi    a11, 2
+    s8i     a11, a10, 0
+.Lagain:
+    addi    a3, a3, -1
+    bnez    a3, .Lattempt
     ret
