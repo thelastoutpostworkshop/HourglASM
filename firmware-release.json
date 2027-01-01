@@ -1,0 +1,70 @@
+{
+  "id": "hourglasm",
+  "name": "HourglASM",
+  "category": "Games, Simulators, Fun",
+  "summary": "A tilt-controlled sand timer and particle playground written in Xtensa assembly.",
+  "description": "Turn the board to restart a countdown, shake it to scatter the grains or switch to Free Play and see how seven materials respond to gravity.",
+  "repository": "thelastoutpostworkshop/HourglASM",
+  "youtubeUrl": null,
+  "preferredVariantId": "waveshare-esp32-s3-lcd-3-16",
+  "boardChoicesConfirmedFor": [
+    "waveshare-esp32-s3-lcd-3-16"
+  ],
+  "board": {
+    "id": "waveshare-esp32-s3-lcd-3-16",
+    "name": "Waveshare ESP32-S3-LCD-3.16",
+    "model": "ESP32-S3-LCD-3.16",
+    "chip": "ESP32-S3",
+    "flashBytes": 16777216,
+    "psram": "Octal",
+    "psramBytes": 8388608,
+    "display": "3.16-inch ST7701, 320 × 820, RGB565",
+    "touch": "Not used",
+    "details": {
+      "Motion sensor": "QMI8658",
+      "Controls": "Tilt and BOOT",
+      "Processor": "ESP32-S3R8"
+    },
+    "offsets": {
+      "image": 0
+    }
+  },
+  "variants": [
+    {
+      "id": "waveshare-esp32-s3-lcd-3-16",
+      "label": "Waveshare ESP32-S3-LCD-3.16",
+      "identifyBy": "Check the model ESP32-S3-LCD-3.16 on your order. Look for the tall 320 × 820 LCD, 16 MB flash and 8 MB PSRAM.",
+      "profile": "InstallImage",
+      "buyLinks": {
+        "amazon": "https://amzn.to/4689Mbm",
+        "aliexpress": "https://s.click.aliexpress.com/e/_c4S9IVQB"
+      }
+    }
+  ],
+  "format": "esp32-rom-single-image",
+  "nativeBuild": {
+    "command": ".\\build.ps1 -InstallImage",
+    "output": "build/hourglasm-flash.bin",
+    "assemblyFlags": [
+      "PERSIST=1"
+    ],
+    "flashMode": "dio",
+    "flashFrequencyMHz": 40,
+    "bootRegionBytes": 65536,
+    "settingsSectors": [
+      16769024,
+      16773120
+    ]
+  },
+  "versionFile": "src/ui.s",
+  "versionDefine": ".Lver",
+  "marker": "v{version}",
+  "appFile": "hourglasm-flash.bin",
+  "screenshot": "docs/hourglasm.png",
+  "include": [
+    "LICENSE"
+  ],
+  "notesVersion": "0.5",
+  "notes": "Choose one of six countdowns, explore seven materials in Free Play and save your settings. Digital Rain joins six other screensavers. A new proportional font makes the menus easier to read. The menu and rain now draw each frame offscreen to prevent partial text and moving black bands.",
+  "upgradeNotes": "One boot image at 0x0 replaces the installed boot firmware. Preserve the final two flash sectors for HourglASM settings."
+}
