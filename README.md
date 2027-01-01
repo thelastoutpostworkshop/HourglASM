@@ -1,5 +1,7 @@
 # HourglASM v0.5
 
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/thelastoutpostworkshop) [![Donate via PayPal](https://img.shields.io/badge/Donate_via_PayPal-003087?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=GF3QFYJ2BX9SA)
+
 A digital hourglass and particle playground for the [Waveshare ESP32-S3-LCD-3.16](https://docs.waveshare.com/ESP32-S3-LCD-3.16). Turn the board to pour sand, tilt it to navigate, or leave it on a desk as a miniature graphics display. Both ESP32-S3 cores run handwritten Xtensa assembly.
 
 | Timer | Free Play | Settings | Diagnostics | About |
